@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tmc/go-iroh/internal/fuzztape"
+	"github.com/tmc/go-iroh/internal/fuzztape/budget"
 	"github.com/tmc/go-iroh/internal/qng/internal/monotime"
 	"github.com/tmc/go-iroh/internal/qng/internal/protocol"
 	"github.com/tmc/go-iroh/internal/qng/internal/qerr"
@@ -60,6 +61,7 @@ type streamMachineStream struct {
 	reset     bool
 	cancelled bool // CancelRead was called locally
 	eof       bool // Read has returned its terminal error
+	completed bool // onStreamCompleted has released this stream's credit
 }
 
 // readable reports whether Read returns without blocking. Every terminal
@@ -76,8 +78,9 @@ func (s *streamMachineStream) sendable() bool {
 }
 
 type streamMachine struct {
-	t   *fuzztape.T
-	now monotime.Time
+	t      *fuzztape.T
+	now    monotime.Time
+	ledger budget.Ledger
 
 	connFC *connectionFlowController
 	framer *framer
@@ -114,7 +117,15 @@ func (s streamMachineSender) onHasStreamControlFrame(id protocol.StreamID, str s
 	s.m.framer.AddStreamWithControlFrames(id, str)
 }
 
-func (s streamMachineSender) onStreamCompleted(protocol.StreamID)      {}
+func (s streamMachineSender) onStreamCompleted(id protocol.StreamID) {
+	if st := s.m.stream(id); st != nil {
+		if st.completed {
+			s.m.t.Fatalf("stream %d: onStreamCompleted called more than once", id)
+		}
+		st.completed = true
+	}
+	s.m.ledger.Release("stream")
+}
 func (s streamMachineSender) onStreamCreditReleased(protocol.StreamID) {}
 
 func newStreamMachine(t *fuzztape.T) *streamMachine {
@@ -140,6 +151,27 @@ func newStreamMachine(t *fuzztape.T) *streamMachine {
 		acks:                noAckFrameSource{},
 		retransmissionQueue: newRetransmissionQueue(),
 	}
+	// Registered first so LIFO cleanup checks conservation after streams settle.
+	m.ledger.Check(t)
+	t.Cleanup(func() {
+		// Drive any remaining open streams to completion through the real
+		// ReceiveStream lifecycle (FIN + CancelRead) so every acquired stream
+		// credit must be released via onStreamCompleted.
+		for _, s := range m.streams {
+			if !s.fin && !s.reset {
+				m.deliver(s, &wire.StreamFrame{
+					StreamID: s.id,
+					Offset:   s.sent,
+					Fin:      true,
+				})
+				s.fin = true
+				s.finOffset = s.sent
+			}
+			if !s.completed {
+				s.rs.CancelRead(0)
+			}
+		}
+	})
 	return m
 }
 
@@ -188,6 +220,7 @@ func streamMachineSpec() fuzztape.Machine[*streamMachine] {
 						utils.NewRTTStats(),
 						utils.DefaultLogger,
 					)
+					m.ledger.Acquire("stream")
 					m.streams = append(m.streams, &streamMachineStream{
 						id:         id,
 						rs:         newReceiveStream(id, streamMachineSender{m}, fc),
@@ -439,13 +472,23 @@ func streamMachineSpec() fuzztape.Machine[*streamMachine] {
 			},
 		},
 		Check: func(t *fuzztape.T, m *streamMachine) {
+			openStreams := 0
 			for _, s := range m.streams {
+				if !s.completed {
+					openStreams++
+				}
 				if s.sent > s.sendWindow {
 					t.Fatalf("stream %d: sent %d bytes, granted %d", s.id, s.sent, s.sendWindow)
 				}
 				if s.readPos > s.sent {
 					t.Fatalf("stream %d: read %d bytes, sent %d", s.id, s.readPos, s.sent)
 				}
+			}
+			if got := m.ledger.Outstanding("stream"); got != openStreams {
+				t.Fatalf("stream credit ledger outstanding = %d, want %d open streams", got, openStreams)
+			}
+			if peak := m.ledger.Peak("stream"); peak > streamMachineMaxStreams {
+				t.Fatalf("stream credit ledger peak = %d, exceeds max %d", peak, streamMachineMaxStreams)
 			}
 			if m.connSent > m.connSendWindow {
 				t.Fatalf("connection: sent %d bytes, granted %d", m.connSent, m.connSendWindow)
