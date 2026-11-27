@@ -1,10 +1,17 @@
-# Synced helpers
+# Synced from upstream
 
-`sched` and `budget` were copied from `github.com/tmc/fuzztape` at
-`f170d646bc4a7180cdc99d5bbcc145b7ae9c0c5a` on 2026-09-30, including tests.
-Only import paths were rewritten to `github.com/tmc/go-iroh/internal/fuzztape`.
-The scheduler assigns parked goroutines their spawn order before launching them;
-its replay determinism regression tests are included.
+Vendored from `github.com/tmc/fuzztape` at
+`bffa3161ab88328b685c20f9689cebd281d45895` on 2026-11-26, including tests.
 
-The existing root package remains unchanged. Other standalone helpers are not
-part of this sync.
+Packages: root (`doc.go`, `exec.go`, `gen.go`, `machine.go`, `t.go`,
+`tape.go`, `watchdog.go`), `budget`, `sched`, `repro` (replaces `trace`),
+`stats`, `faults`, `model`, `splice` and `internal/fuzzfile`.
+
+Import rewrite: `github.com/tmc/fuzztape` ->
+`github.com/tmc/go-iroh/internal/fuzztape`. In `repro/repro_test.go`,
+`TestGeneratedFileCompilesAndRuns` points its temporary `go.mod` replace at the
+`github.com/tmc/go-iroh` repo root so it can import the vendored internal
+package. Nothing else was changed.
+
+Not vendored: `gen_go127*.go` (go1.27-only; go.mod is go 1.26), `tlaplus`,
+`history`, `linear`, `corpus`, `cmd`, `plans`.

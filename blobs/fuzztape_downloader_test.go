@@ -67,7 +67,7 @@ func downloaderMachineSpec(shared bool) fuzztape.Machine[*downloaderMachine] {
 				t.Fatalf("encode fixture: %v", err)
 			}
 			m.encoded = encoded
-			m.ledger.Balanced(t) // registered first, checked after every cleanup
+			m.ledger.Check(t) // registered first, checked after every cleanup
 			m.scheduler = sched.New(t)
 			m.downloader = NewDownloader(&downloadStore{}, BlobConnectorFunc(func(ctx context.Context, _ netaddr.EndpointAddr, _ string) (BlobConn, error) {
 				if err := ctx.Err(); err != nil {

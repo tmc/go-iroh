@@ -20,7 +20,9 @@ truncates the decoded behavior.
 [Tape.IntN] deliberately skews toward boundary values — 0, 1, n-1, and
 powers of two — because most bugs live at boundaries and uniform random
 bytes rarely land there. [Float64] and [StringUTF8] skew the same way,
-toward NaN and the infinities, toward the UTF-8 encoding boundaries.
+toward NaN and the infinities, toward the UTF-8 encoding boundaries,
+and [Int64] and its fixed-width siblings toward MinInt, -1, the bit
+width, and powers of two.
 
 # Generators
 
@@ -75,7 +77,7 @@ into a goroutine-leak check.
 Ops, Init, and Check receive a [T]: the tape they draw from and the
 failure reporting of the test running them, in one value. Report a
 violation with [T.Fatalf], abandon an op that turns out not to apply
-with [T.Reject], and assert what should hold once the sequence has
+with [T.Rejectf], and assert what should hold once the sequence has
 settled from [T.Cleanup].
 
 T embeds *Tape but not *testing.T, which is deliberate. Embedding the
@@ -94,10 +96,14 @@ testing nothing.
     no longer decode to a distinct op sequence.
   - faults injects tape-driven I/O faults, so a shrunk input names the
     single fault that breaks an invariant.
+  - history writes a [Machine.Exec] history as NDJSON for TLA+ trace
+    validation, ending with a marker that makes a truncated trace
+    detectable, and reads one back.
   - linear checks that a concurrent history is linearizable, for the
     overlapping operations a per-op comparison cannot judge.
   - model checks a system under test against a reference implementation
     or a second real one, comparing results and not only state.
+  - repro turns a failing input into a test you can paste.
   - sched makes goroutine interleaving a tape decision, so a race
     reproduces from its corpus file and shrinks.
   - splice builds seeds by crossing corpus inputs at the operation
@@ -105,7 +111,8 @@ testing nothing.
   - stats counts how often each op actually runs, turning a machine
     that has silently stopped exercising an operation into a visible
     gap.
-  - trace turns a failing input into a test you can paste.
+  - tlaplus checks a recorded execution against a TLA+ specification,
+    for contracts that allow more than one correct state.
 
 Command fuzztape runs every fuzz target in a module, which go test
 cannot: -fuzz takes one target in one package per invocation.
@@ -113,12 +120,12 @@ cannot: -fuzz takes one target in one package per invocation.
 # Go version
 
 The module builds with Go 1.26 and later. Under Go 1.27 and later it
-additionally provides method spellings of four of its functions —
-[Tape.Draw], [Tape.Pick], [Tape.OneOf], and [Gen.Map] — for
-left-to-right composition. Those methods are compiled only by a 1.27
-or later toolchain, and this documentation is built by one, so it
-lists them unconditionally: code that must build under 1.26 has to use
-the free functions [Pick], [OneOf], and [Map] instead.
+additionally provides generic methods — [Tape.Draw], [Tape.Pick],
+[Tape.OneOf], and [Gen.Map] — for left-to-right composition. Those
+methods are compiled only by a 1.27 or later toolchain, and this
+documentation is built by one, so it lists them unconditionally: code
+that must build under 1.26 has to call generators directly as g(tape)
+and use the free functions [Pick], [OneOf], and [Map] instead.
 
 # API stability
 

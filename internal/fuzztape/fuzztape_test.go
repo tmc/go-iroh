@@ -171,6 +171,18 @@ func TestGenWeighted(t *testing.T) {
 	}
 }
 
+func TestGenWeightedClonesSlices(t *testing.T) {
+	opts := []string{"first", "second"}
+	weights := []int{1, 9}
+	g := Weighted(opts, weights)
+	opts[0] = "mutated"
+	weights[0] = 0
+	weights[1] = 0
+	if got := g(New(nil)); got != "first" {
+		t.Errorf("Weighted after caller mutation = %q, want %q", got, "first")
+	}
+}
+
 func TestGenWeightedPanics(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -304,7 +316,7 @@ func TestMachineRunPasses(t *testing.T) {
 func TestMachineFuzzOpSelection(t *testing.T) {
 	// A zero tape of any length decodes to a prefix of "inc" ops (the
 	// first enabled op) and never trips the clean invariant.
-	clean.runTape(t, make([]byte, 64), true, nil, nil)
+	clean.runTape(t, make([]byte, 64), true, nil, nil, nil)
 }
 
 func TestMachineSplits(t *testing.T) {
@@ -337,7 +349,7 @@ func TestMachineInitDrawsFromTape(t *testing.T) {
 	}
 }
 
-// rejecter proves Reject stops the op without failing the test and
+// rejecter proves Rejectf stops the op without failing the test and
 // without ending the sequence: "bump" rejects on an odd counter, and
 // the reason reaches the op log.
 var rejecter = Machine[*counter]{
@@ -345,7 +357,7 @@ var rejecter = Machine[*counter]{
 	Ops: []Op[*counter]{
 		{Name: "bump", Apply: func(t *T, c *counter) {
 			if c.n%2 == 1 {
-				t.Reject("counter is odd: %d", c.n)
+				t.Rejectf("counter is odd: %d", c.n)
 			}
 			c.n += 2
 		}},
@@ -357,9 +369,9 @@ func TestMachineReject(t *testing.T) {
 	var applied []string
 	// "odd" then "bump": the second op rejects, and the sequence
 	// survives it.
-	rejecter.runOps(t, []byte{0, 1, 0, 0}, &applied, nil)
+	rejecter.runOps(t, []byte{0, 1, 0, 0}, &applied, nil, nil)
 	if t.Failed() {
-		t.Fatal("Reject failed the test; it must not")
+		t.Fatal("Rejectf failed the test; it must not")
 	}
 	joined := strings.Join(applied, " | ")
 	if !strings.Contains(joined, "rejected: counter is odd") {
@@ -371,10 +383,10 @@ func TestMachineReject(t *testing.T) {
 }
 
 // TestMachineRejectRestoresState proves a rejection does not leak its
-// unwinding into the next op: the panic Reject uses is caught per op.
+// unwinding into the next op: the panic Rejectf uses is caught per op.
 func TestMachineRejectRestoresState(t *testing.T) {
 	var applied []string
-	rejecter.runOps(t, bytes.Repeat([]byte{1, 0}, 8), &applied, nil)
+	rejecter.runOps(t, bytes.Repeat([]byte{1, 0}, 8), &applied, nil, nil)
 	if t.Failed() {
 		t.Fatal("repeated rejections failed the test")
 	}
@@ -400,7 +412,7 @@ func TestOpOver(t *testing.T) {
 	// The first op cannot be "take": with an empty bag it is disabled,
 	// so a zero tape selects "add" every time.
 	var applied []string
-	m.runOps(t, make([]byte, 6), &applied, nil)
+	m.runOps(t, make([]byte, 6), &applied, nil, nil)
 	if t.Failed() {
 		t.Fatal("OpOver machine failed")
 	}
@@ -411,7 +423,7 @@ func TestOpOver(t *testing.T) {
 	}
 	// Alternating selector bytes reach "take" once the bag is non-empty.
 	picked = nil
-	m.runOps(t, []byte{0, 0, 1, 0, 1, 0}, &applied, nil)
+	m.runOps(t, []byte{0, 0, 1, 0, 1, 0}, &applied, nil, nil)
 	if len(picked) == 0 {
 		t.Error("take never ran")
 	}
@@ -435,7 +447,7 @@ func TestNewOp(t *testing.T) {
 		Ops:  []Op[*counter]{op},
 	}
 	var applied []string
-	m.runOps(t, []byte{0, 2, 0, 0}, &applied, nil)
+	m.runOps(t, []byte{0, 2, 0, 0}, &applied, nil, nil)
 	if len(seen) == 0 {
 		t.Fatal("op never applied")
 	}
@@ -461,7 +473,7 @@ func TestCleanupOrder(t *testing.T) {
 		Ops: clean.Ops,
 	}
 	var applied []string
-	m.runOps(t, make([]byte, 3), &applied, nil)
+	m.runOps(t, make([]byte, 3), &applied, nil, nil)
 	want := []string{"registered second", "registered first"}
 	if !slices.Equal(order, want) {
 		t.Errorf("cleanup order = %v, want %v", order, want)
@@ -539,7 +551,7 @@ var panicker = Machine[*counter]{
 // test, in a temporary directory so the seed it saves is discarded.
 func TestMachinePanicCanary(t *testing.T) {
 	if os.Getenv("FUZZTAPE_CANARY") == "1" {
-		chdir(t, t.TempDir())
+		t.Chdir(t.TempDir())
 		panicker.Run(t, 2000)
 		return
 	}
@@ -669,6 +681,40 @@ func TestMachineBubbleCanary(t *testing.T) {
 	wantAll(t, out, "deadlock", "synctest bubble", "op sequence", "shrunk failing input")
 }
 
+// TestMachineBubbleShrinksLeak proves that shrink strictly reduces a
+// multi-op failing input for a bubbled machine that leaks a goroutine.
+func TestMachineBubbleShrinksLeak(t *testing.T) {
+	// In leaker, noop has weight 3 and leak has weight 1 (total 4).
+	// Tape.IntN(4) maps byte 0 -> 0 (noop) and byte 2 -> 3 (leak),
+	// so 5 noops followed by leak is a 6-byte, 6-op failing input.
+	data := []byte{0, 0, 0, 0, 0, 2}
+	if os.Getenv("FUZZTAPE_CANARY") == "1" {
+		shrunk := leaker.shrink(t, data, nil)
+		ops := leaker.Trace(t, shrunk)
+		t.Logf("SHRUNK_LEN=%d SHRUNK_OPS=%d SHRUNK_DATA=%x", len(shrunk), len(ops), shrunk)
+		return
+	}
+	out, _ := runChild(t, "^TestMachineBubbleShrinksLeak$")
+	var gotLen, gotOps int
+	var found bool
+	for line := range strings.SplitSeq(out, "\n") {
+		if _, after, ok := strings.Cut(line, "SHRUNK_LEN="); ok {
+			if _, err := fmt.Sscanf(after, "%d SHRUNK_OPS=%d", &gotLen, &gotOps); err == nil {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("child did not log SHRUNK_LEN; output:\n%s", out)
+	}
+	if gotLen >= len(data) {
+		t.Errorf("bubble leak did not shrink bytes: got len %d, original %d\noutput:\n%s", gotLen, len(data), out)
+	}
+	if gotOps != 1 {
+		t.Errorf("bubble leak did not shrink ops: got %d ops, want 1\noutput:\n%s", gotOps, out)
+	}
+}
+
 // TestCorpusFileRoundTrip covers the seed corpus reader against the
 // writer's own output, including inputs that need escaping.
 func TestCorpusFileRoundTrip(t *testing.T) {
@@ -680,7 +726,7 @@ func TestCorpusFileRoundTrip(t *testing.T) {
 		bytes.Repeat([]byte{0xde, 0xad}, 64),
 	} {
 		t.Run("", func(t *testing.T) {
-			chdir(t, t.TempDir())
+			t.Chdir(t.TempDir())
 			path, err := writeCorpusFile("FuzzX", data)
 			if err != nil {
 				t.Fatalf("writeCorpusFile: %v", err)
@@ -727,7 +773,7 @@ func TestMachineRunReplaysSeeds(t *testing.T) {
 		// The child plants a seed that drives the counter to 7 with
 		// seven "inc" ops, then runs a machine with zero random cases:
 		// only the seed can fail it.
-		chdir(t, t.TempDir())
+		t.Chdir(t.TempDir())
 		if _, err := writeCorpusFile("FuzzSeeded", make([]byte, 7)); err != nil {
 			t.Fatalf("writeCorpusFile: %v", err)
 		}
@@ -742,6 +788,50 @@ func TestMachineRunReplaysSeeds(t *testing.T) {
 		t.Fatalf("saved seed did not fail Run; output:\n%s", out)
 	}
 	wantAll(t, out, "seed/fuzztape-", "planted violation", "already minimal")
+}
+
+// TestMachineRunValidatesEagerly proves harness misconfigurations fail
+// immediately in Run without shrinking or writing bogus corpus files.
+func TestMachineRunValidatesEagerly(t *testing.T) {
+	if kind := os.Getenv("FUZZTAPE_VALIDATE"); kind != "" {
+		t.Chdir(t.TempDir())
+		var m Machine[int]
+		switch kind {
+		case "nil-init":
+			m = Machine[int]{Name: "FuzzBad", Ops: []Op[int]{{Name: "step", Apply: func(*T, int) {}}}}
+		case "no-ops":
+			m = Machine[int]{Name: "FuzzBad", Init: func(*T) int { return 0 }}
+		case "nil-apply":
+			m = Machine[int]{Name: "FuzzBad", Init: func(*T) int { return 0 }, Ops: []Op[int]{{Name: "step"}}}
+		}
+		m.Run(t, 10)
+		return
+	}
+	for _, tc := range []struct {
+		kind, want string
+	}{
+		{"nil-init", "Init is nil"},
+		{"no-ops", "no Ops"},
+		{"nil-apply", `Op "step" has nil Apply`},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run", "^TestMachineRunValidatesEagerly$", "-test.v")
+			cmd.Env = append(os.Environ(), "FUZZTAPE_VALIDATE="+tc.kind)
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("misconfigured Run passed; output:\n%s", out)
+			}
+			s := string(out)
+			if !strings.Contains(s, tc.want) {
+				t.Errorf("output missing %q:\n%s", tc.want, s)
+			}
+			for _, unwanted := range []string{"shrunk failing input", "saved failing input"} {
+				if strings.Contains(s, unwanted) {
+					t.Errorf("misconfigured Run triggered %q:\n%s", unwanted, s)
+				}
+			}
+		})
+	}
 }
 
 // runChild re-runs one of this binary's tests in a child process, so a
@@ -764,24 +854,78 @@ func wantAll(t *testing.T, out string, wants ...string) {
 	}
 }
 
-// chdir moves into dir for the duration of the test. It exists because
-// the corpus paths are relative to the working directory.
-func chdir(t *testing.T, dir string) {
-	t.Helper()
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chdir(old) })
-}
-
 // FuzzMachineCanaryClean is the fuzz-mode integration check: the clean
 // machine holds under arbitrary inputs. Run with -fuzz to explore.
 func FuzzMachineCanaryClean(f *testing.F) {
 	f.Add([]byte{})
 	f.Add(bytes.Repeat([]byte{0xff}, 128))
 	clean.Fuzz(f)
+}
+
+// TestIntNHugeBound covers the selector byte that used to spin. Byte 3
+// asks IntN for a power of two; against a bound above MaxInt/2 the old
+// doubling loop overflowed to a negative p that stayed below n forever.
+// The engine reports a spin as a crasher, so this was a harness bug
+// wearing a system-under-test bug's clothes.
+//
+// It runs in a goroutine with a deadline so that a regression fails the
+// test instead of wedging the package's whole run.
+func TestIntNHugeBound(t *testing.T) {
+	for _, n := range []int{math.MaxInt, math.MaxInt - 1, math.MaxInt/2 + 1, 1 << 62} {
+		done := make(chan int, 1)
+		go func() {
+			tape := New([]byte{3})
+			done <- tape.IntN(n)
+		}()
+		select {
+		case got := <-done:
+			if got < 0 || got >= n {
+				t.Errorf("IntN(%d) = %d, outside [0, n)", n, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("IntN(%d) did not return: the power-of-two loop is spinning again", n)
+		}
+	}
+}
+
+func TestIntRangePanics(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		lo, hi int
+	}{
+		{"hi below lo", 5, 4},
+		{"full int range", math.MinInt, math.MaxInt},
+		{"MaxInt values from zero", 0, math.MaxInt},
+		{"MaxInt values from minus one", -1, math.MaxInt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("IntRange(%d, %d) did not panic", tc.lo, tc.hi)
+				}
+			}()
+			IntRange(tc.lo, tc.hi)
+		})
+	}
+}
+
+// TestIntRangeWidest checks the boundary is placed so that the widest
+// representable range still works rather than being rejected with it.
+func TestIntRangeWidest(t *testing.T) {
+	g := IntRange(0, math.MaxInt-1) // exactly MaxInt values
+	if got := g(New([]byte{3})); got < 0 {
+		t.Errorf("IntRange(0, MaxInt-1) yielded %d", got)
+	}
+}
+
+// TestMachineSplitsTruncated covers a tape that runs out inside an op.
+// The op decodes the rest of itself from zeros past the end, so its
+// start is a boundary but the end of the tape is not: grafting bytes
+// there would feed that op rather than start a new one.
+func TestMachineSplitsTruncated(t *testing.T) {
+	// A 0xff selector wants 8 payload bytes; only 3 are there.
+	splits := clean.Splits(t, bytes.Repeat([]byte{0xff}, 4))
+	if !slices.Equal(splits, []int{0}) {
+		t.Fatalf("Splits(ff×4) = %v, want [0] (no terminal offset: the last op was truncated)", splits)
+	}
 }

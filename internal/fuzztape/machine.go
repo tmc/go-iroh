@@ -1,20 +1,20 @@
 package fuzztape
 
 import (
-	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/tmc/go-iroh/internal/fuzztape/internal/fuzzfile"
 )
 
 var seedFlag = flag.Int64("fuzztape.seed", 0, "seed for fuzztape Machine.Run case generation (0 derives one)")
@@ -29,7 +29,7 @@ type Op[S any] struct {
 	// nil means always. Ops with a false When are not selected.
 	When func(s S) bool
 	// Apply performs the op, drawing parameters from t. An op that
-	// turns out not to apply once it has drawn calls [T.Reject]; an op
+	// turns out not to apply once it has drawn calls [T.Rejectf]; an op
 	// that finds a violation calls [T.Fatalf] or [T.Errorf].
 	//
 	// A panic out of Apply — from the system under test, most often —
@@ -48,6 +48,28 @@ func NewOp[S, A any](name string, g Gen[A], apply func(t *T, s S, v A)) Op[S] {
 	return Op[S]{
 		Name:  name,
 		Apply: func(t *T, s S) { apply(t, s, g(t.Tape)) },
+	}
+}
+
+// NewRecordedOp returns an op that records the argument it draws with render.
+// It panics if render is nil.
+//
+// NewOp records no argument value. That is useful for operations whose
+// arguments have no stable external form, but callers that need to emit a
+// history should use NewRecordedOp and choose that form explicitly.
+func NewRecordedOp[S, A any](name string, g Gen[A], render func(A) string, apply func(t *T, s S, v A)) Op[S] {
+	if render == nil {
+		panic("fuzztape: NewRecordedOp called with nil render")
+	}
+	return Op[S]{
+		Name: name,
+		Apply: func(t *T, s S) {
+			v := g(t.Tape)
+			if t.record != nil {
+				t.record(render(v))
+			}
+			apply(t, s, v)
+		},
 	}
 }
 
@@ -123,6 +145,26 @@ type Machine[S any] struct {
 	Stall time.Duration
 }
 
+// validate checks that m's configuration is well-formed before executing
+// inputs against it.
+func (m Machine[S]) validate() error {
+	if m.Init == nil {
+		return errors.New("fuzztape: Machine.Init is nil")
+	}
+	if len(m.Ops) == 0 {
+		return errors.New("fuzztape: Machine has no Ops")
+	}
+	for i, op := range m.Ops {
+		if op.Apply == nil {
+			if op.Name != "" {
+				return fmt.Errorf("fuzztape: Op %q has nil Apply", op.Name)
+			}
+			return fmt.Errorf("fuzztape: Op[%d] has nil Apply", i)
+		}
+	}
+	return nil
+}
+
 // Fuzz registers the machine as the fuzz function of f. Corpus files,
 // -fuzztime budgets, minimization, and seeds via f.Add behave as for
 // any other fuzz target.
@@ -133,8 +175,12 @@ type Machine[S any] struct {
 // process would be watching the coordinator, which runs no inputs of
 // its own and would look stalled the moment it started orchestrating.
 func (m Machine[S]) Fuzz(f *testing.F) {
+	if err := m.validate(); err != nil {
+		f.Helper()
+		f.Fatal(err)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		m.runTape(t, data, true, nil, nil)
+		m.runTape(t, data, true, nil, nil, nil)
 	})
 }
 
@@ -148,7 +194,17 @@ func (m Machine[S]) Fuzz(f *testing.F) {
 // Replaying the corpus here is what keeps the two modes symmetric: a
 // failure found by Run is saved as a seed, and that seed is then
 // checked by go test with no -fuzz flag, not only by the fuzz target.
+//
+// Both paths are relative to the process working directory, which go
+// test sets to the directory of the package under test, so they land
+// in that package's testdata/fuzz/<Name>. A test that changes the
+// working directory, or a Run reached from another package, reads and
+// writes somewhere else.
 func (m Machine[S]) Run(t *testing.T, iters int) {
+	if err := m.validate(); err != nil {
+		t.Helper()
+		t.Fatal(err)
+	}
 	w := m.startWatchdog()
 	defer w.stop()
 	if !m.replaySeeds(t, w) {
@@ -166,7 +222,7 @@ func (m Machine[S]) Run(t *testing.T, iters int) {
 	for i := range iters {
 		data := make([]byte, 16+rng.Intn(496))
 		rng.Read(data)
-		if t.Run(fmt.Sprintf("case%04d", i), func(t *testing.T) { m.runTape(t, data, true, nil, w) }) {
+		if t.Run(fmt.Sprintf("case%04d", i), func(t *testing.T) { m.runTape(t, data, true, nil, nil, w) }) {
 			continue
 		}
 		m.reportFailure(t, data, w)
@@ -197,9 +253,10 @@ func (m Machine[S]) replaySeeds(t *testing.T, w *watchdog) bool {
 		return true
 	}
 	dir := filepath.Join("testdata", "fuzz", m.Name)
-	entries, err := os.ReadDir(dir)
+	entries, err := corpusEntries(dir)
 	if err != nil {
-		return true
+		t.Errorf("fuzztape: %v", err)
+		return false
 	}
 	ok := true
 	for _, e := range entries {
@@ -213,12 +270,22 @@ func (m Machine[S]) replaySeeds(t *testing.T, w *watchdog) bool {
 			ok = false
 			continue
 		}
-		if !t.Run("seed/"+e.Name(), func(t *testing.T) { m.runTape(t, data, true, nil, w) }) {
+		if !t.Run("seed/"+e.Name(), func(t *testing.T) { m.runTape(t, data, true, nil, nil, w) }) {
 			t.Logf("fuzztape: seed %s still fails; it is already minimal, so it is not reshrunk", path)
 			ok = false
 		}
 	}
 	return ok
+}
+
+// corpusEntries lists the seed files in dir. A missing directory is an
+// empty corpus, which is not an error: a machine need not have one. Every
+// other failure is reported, because it means the seeds that should have
+// replayed did not — a regular file where the directory belongs, say, which
+// go test itself refuses with "not a directory". Silently reporting success
+// there loses the regression the corpus exists to keep.
+func corpusEntries(dir string) ([]os.DirEntry, error) {
+	return fuzzfile.ReadDir(dir)
 }
 
 // runTape runs one input, inside a synctest bubble if Bubble is set,
@@ -239,7 +306,7 @@ func (m Machine[S]) replaySeeds(t *testing.T, w *watchdog) bool {
 // stacks are worth printing only for the input Run failed on, not for
 // the shrink attempts that follow, which by then are reporting the
 // leaks of every attempt before them.
-func (m Machine[S]) runTape(t *testing.T, data []byte, stacks bool, splits *[]int, w *watchdog) {
+func (m Machine[S]) runTape(t *testing.T, data []byte, stacks bool, splits *[]int, out *Result, w *watchdog) {
 	// Registered first, so it runs last: the input has completed, for
 	// the watchdog's purposes, once everything else here has run.
 	defer w.tick()
@@ -247,6 +314,15 @@ func (m Machine[S]) runTape(t *testing.T, data []byte, stacks bool, splits *[]in
 	defer func() {
 		if m.Bubble {
 			if r := recover(); r != nil {
+				if out != nil && out.Failure == nil {
+					out.Failure = &Failure{
+						Phase:   PhaseCleanup,
+						Op:      len(applied) - 1,
+						Message: fmt.Sprintf("fuzztape: %v", r),
+						format:  "fuzztape: bubble deadlock",
+						site:    "synctest.Test",
+					}
+				}
 				if stacks {
 					t.Errorf("fuzztape: %v\n\n%s", r, bubbleStacks())
 				} else {
@@ -259,17 +335,17 @@ func (m Machine[S]) runTape(t *testing.T, data []byte, stacks bool, splits *[]in
 		}
 	}()
 	if !m.Bubble {
-		m.runOps(t, data, &applied, splits)
+		m.runOps(t, data, &applied, splits, out)
 		return
 	}
-	synctest.Test(t, func(t *testing.T) { m.runOps(t, data, &applied, splits) })
+	synctest.Test(t, func(t *testing.T) { m.runOps(t, data, &applied, splits, out) })
 }
 
 // Replay runs one input against a fresh system, as a subtest of t, and
 // reports whether it passed. It is what a saved corpus file needs to be
 // re-run by hand, and what a generated reproduction case calls.
 func (m Machine[S]) Replay(t *testing.T, data []byte) bool {
-	return t.Run("replay", func(t *testing.T) { m.runTape(t, data, true, nil, nil) })
+	return t.Run("replay", func(t *testing.T) { m.runTape(t, data, true, nil, nil, nil) })
 }
 
 // Trace replays data against a fresh system and returns the names of
@@ -303,17 +379,16 @@ func (m Machine[S]) Trace(t *testing.T, data []byte) []string {
 // failure reporting runTape adds.
 func (m Machine[S]) runOpsMaybeBubbled(t *testing.T, data []byte, applied *[]string) {
 	if !m.Bubble {
-		m.runOps(t, data, applied, nil)
+		m.runOps(t, data, applied, nil, nil)
 		return
 	}
-	synctest.Test(t, func(t *testing.T) { m.runOps(t, data, applied, nil) })
+	synctest.Test(t, func(t *testing.T) { m.runOps(t, data, applied, nil, nil) })
 }
 
 // Splits reports the tape offsets at which the ops decoded from data
-// begin, by replaying data against a fresh system in a subtest of t.
-// The final element is the offset just past the last byte the sequence
-// consumed, so data[splits[i]:splits[i+1]] holds the bytes of op i.
-// Cutting or splicing inputs at these offsets edits whole operations.
+// begin, by replaying data against a fresh system in a subtest of t, so
+// that data[splits[i]:splits[i+1]] holds the bytes of op i. Cutting or
+// splicing inputs at these offsets edits whole operations.
 //
 // The replay applies the sequence for real: Init runs, ops run, and if
 // the input fails the machine the failure is reported on the subtest.
@@ -321,9 +396,16 @@ func (m Machine[S]) runOpsMaybeBubbled(t *testing.T, data []byte, applied *[]str
 // set of blocked goroutines behind in an abandoned bubble — bounded
 // and harmless, as for shrink attempts, but visible in goroutine
 // dumps.
+//
+// A terminal offset, just past the last byte the sequence consumed, is
+// appended only when the sequence ended on its own terms. If the input
+// ran out inside the last operation, that operation decoded part of
+// itself from zeros past the end and there is no trailing offset:
+// appending bytes there would be read by that operation rather than
+// starting a new one, so it is not a boundary a caller can graft onto.
 func (m Machine[S]) Splits(t *testing.T, data []byte) []int {
 	var splits []int
-	t.Run("splits", func(t *testing.T) { m.runTape(t, data, false, &splits, nil) })
+	t.Run("splits", func(t *testing.T) { m.runTape(t, data, false, &splits, nil, nil) })
 	return splits
 }
 
@@ -342,123 +424,96 @@ func bubbleStacks() string {
 	return strings.Join(keep, "\n\n")
 }
 
-// runOps decodes data into one operation sequence and applies it,
-// checking the invariant after every applied op. It appends the name of
-// each op it applies to *applied, which outlives it so that the caller
-// can report the sequence even when the failure surfaces after runOps
-// has returned. If splits is non-nil it records each op's starting tape
-// offset, plus one final offset past the last byte consumed.
-func (m Machine[S]) runOps(tb *testing.T, data []byte, applied *[]string, splits *[]int) {
-	if len(m.Ops) == 0 {
-		tb.Fatal("fuzztape: Machine has no Ops")
+// runOps runs one input under a test. It appends the name of each op it
+// applies to *applied, which outlives it so that the caller can report the
+// sequence even when the failure surfaces after runOps has returned. If
+// splits is non-nil it records each op's starting tape offset, plus one final
+// offset past the last byte consumed.
+//
+// The execution itself is exec, shared with [Machine.Exec]; runOps only
+// supplies the test to report through and renders the history it accumulates.
+func (m Machine[S]) runOps(tb *testing.T, data []byte, applied *[]string, splits *[]int, out *Result) {
+	var result Result
+	e := &execution[S]{
+		reporter: testReporter{tb: tb},
+		result:   &result,
+		stacks:   true,
+		phase:    PhaseInit,
+		op:       -1,
 	}
-	t := &T{Tape: New(data), tb: tb}
-	// A panic in the system under test — an index out of range, a nil
-	// dereference, a closed channel — is the most common thing a fuzz
-	// target finds, so it is converted here into an ordinary failure
-	// rather than allowed to kill the test binary. Everything the rest
-	// of the package does with a failure then applies to it: the op
-	// sequence is logged, the input is shrunk, and the shrunk input is
-	// saved as a seed. Fatalf ends a sequence with a Goexit, which is
-	// not a panic, so it is unaffected, and Reject's panic is unwound
-	// by apply below this. The stack is captured at the recover, where
-	// the panicking frames are still on it.
-	//
-	// This is registered before every other defer here, so it runs
-	// after them: the panic is recovered only once the cleanups have
-	// run and, under Bubble, only inside the bubble, where a recover
-	// still leaves the exit check to report anything left blocked.
-	current := "Init"
+	// Registered before exec runs, so the history and the result are
+	// both delivered even when Fatalf ends the sequence with a Goexit.
 	defer func() {
-		r := recover()
-		if r == nil {
-			return
+		*applied = e.applied()
+		if out != nil {
+			*out = result
 		}
-		if _, isReject := r.(rejected); isReject {
-			tb.Errorf("fuzztape: Reject called outside an op, in %s", current)
-			return
-		}
-		*applied = append(*applied, fmt.Sprintf("%s (panicked: %v)", current, r))
-		tb.Errorf("fuzztape: %s panicked: %v\n\n%s", current, r, debug.Stack())
 	}()
-	// Cleanups run before this function returns, so a failure they
-	// report still lands inside the op-sequence logging in runTape and
-	// is shrunk like any other. They are registered first, and so run
-	// last, after the final tape offset is recorded.
-	defer func() {
-		// A panic raised while the cleanups run belongs to them, not to
-		// the last op; one that was already unwinding keeps its own
-		// attribution, because runCleanups returns normally under it.
-		inCleanup := true
-		defer func() {
-			if inCleanup {
-				current = "cleanup"
-			}
-		}()
-		t.runCleanups()
-		inCleanup = false
-	}()
-	if splits != nil {
-		defer func() { *splits = append(*splits, t.Pos()) }()
-	}
-	s := m.Init(t)
-	maxOps := m.MaxOps
-	if maxOps <= 0 {
-		maxOps = 64
-	}
-	for range maxOps {
-		if t.Done() {
-			return
-		}
-		enabled := make([]*Op[S], 0, len(m.Ops))
-		total := 0
-		for i := range m.Ops {
-			op := &m.Ops[i]
-			if op.When == nil || op.When(s) {
-				enabled = append(enabled, op)
-				total += max(op.Weight, 1)
-			}
-		}
-		if len(enabled) == 0 {
-			return
-		}
-		if splits != nil {
-			*splits = append(*splits, t.Pos())
-		}
-		w := t.IntN(total)
-		var op *Op[S]
-		for _, o := range enabled {
-			w -= max(o.Weight, 1)
-			if w < 0 {
-				op = o
-				break
-			}
-		}
-		current = op.Name
-		if reason, ok := apply(t, op, s); !ok {
-			*applied = append(*applied, op.Name+" (rejected: "+reason+")")
-			continue
-		}
-		*applied = append(*applied, op.Name)
-		if m.Check != nil {
-			current = "Check after " + op.Name
-			m.Check(t, s)
-		}
-	}
+	m.exec(&T{Tape: New(data), report: e}, e, splits)
 }
 
-// shrink reduces a failing input while it keeps failing: by truncation,
-// then by deleting the bytes of whole middle ops, then by bisecting
-// individual bytes toward zero. Because reads past the end of the input
-// and zero bytes both decode to the simplest choice, byte-level edits
-// shrink the decoded op sequence and its values. Attempts run as
-// subtests of t (which is already failing).
+// shrink reduces a failing input while it keeps failing the same way:
+// by truncation, then by deleting the bytes of whole middle ops, then
+// by bisecting individual bytes toward zero. Because reads past the end
+// of the input and zero bytes both decode to the simplest choice,
+// byte-level edits shrink the decoded op sequence and its values.
+// Attempts run as subtests of t (which is already failing).
+//
+// "The same way" is the part that makes the result trustworthy. A
+// smaller input that fails for an unrelated reason is not a smaller
+// case of the original bug, and reporting it as one sends the reader
+// after the wrong defect while the original goes unfixed. Shrinking
+// touches every byte, so it is well placed to wander into a second bug.
+// Attempts are therefore accepted only when they reproduce the original
+// failure's identity (see Failure.sameAs), which is more than Go's own
+// minimizer requires of a crasher.
+//
+// If the original failure has no identity to preserve — the machine
+// failed in a way that recorded none — shrinking falls back to
+// accepting any failure, which is the previous behavior.
 func (m Machine[S]) shrink(t *testing.T, data []byte, w *watchdog) []byte {
 	attempts := 0
-	fails := func(d []byte) bool {
-		attempts++
-		return !t.Run(fmt.Sprintf("shrink%03d", attempts), func(t *testing.T) { m.runTape(t, d, false, nil, w) })
+	// The identity to preserve, read from the input as it arrived.
+	var want *Failure
+	if m.Bubble {
+		var r Result
+		t.Run("shrink-origin", func(t *testing.T) { m.runTape(t, data, false, nil, &r, w) })
+		want = r.Failure
+	} else {
+		want = m.exec1(data, nil).Failure
 	}
+	// The oracle is a Result, not a subtest result, for every machine
+	// that can run outside a test: shrinking asks "does this still
+	// fail" a few hundred times, and routing that through t.Run made
+	// every attempt a named subtest in the output of an already-failing
+	// test. A bubbled machine still needs one, because synctest.Test
+	// takes a testing.T and a bubble that never runs cannot fail its
+	// exit check.
+	// keeps reports whether got is the failure shrinking set out to
+	// preserve. With no identity to compare against, any failure will
+	// do; that is the old behavior, and it is still better than none.
+	keeps := func(got *Failure) bool {
+		if got == nil {
+			return false
+		}
+		if want == nil {
+			return true
+		}
+		return want.sameAs(got)
+	}
+	attempt := func(d []byte, splits *[]int) bool {
+		attempts++
+		if m.Bubble {
+			var r Result
+			t.Run(fmt.Sprintf("shrink%03d", attempts), func(t *testing.T) { m.runTape(t, d, false, splits, &r, w) })
+			return keeps(r.Failure)
+		}
+		// runTape ticks the watchdog for the paths that go through it;
+		// this one has to do it itself, or a long shrink looks stalled.
+		defer w.tick()
+		return keeps(m.exec1(d, splits).Failure)
+	}
+	fails := func(d []byte) bool { return attempt(d, nil) }
 
 	// Truncation: halve, then trim single bytes.
 	for len(data) > 0 && attempts < 200 {
@@ -481,8 +536,7 @@ func (m Machine[S]) shrink(t *testing.T, data []byte, w *watchdog) []byte {
 	// the one that reaches failures truncation cannot.
 	for stop := attempts + 80; attempts < stop; {
 		var splits []int
-		attempts++
-		t.Run(fmt.Sprintf("shrink%03d", attempts), func(t *testing.T) { m.runTape(t, data, false, &splits, w) })
+		attempt(data, &splits)
 		deleted := false
 		for i := len(splits) - 2; i >= 0 && attempts < stop; i-- {
 			cut := slices.Concat(data[:splits[i]], data[splits[i+1]:])
@@ -521,48 +575,14 @@ func (m Machine[S]) shrink(t *testing.T, data []byte, w *watchdog) []byte {
 	return data
 }
 
-// corpusHeader is the first line of every go test fuzz corpus file.
-const corpusHeader = "go test fuzz v1"
-
 // writeCorpusFile saves data as a seed corpus file for the named fuzz
 // target, in the format go test replays from testdata/fuzz.
 func writeCorpusFile(target string, data []byte) (string, error) {
-	dir := filepath.Join("testdata", "fuzz", target)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	content := fmt.Sprintf("%s\n[]byte(%q)\n", corpusHeader, data)
-	path := filepath.Join(dir, fmt.Sprintf("fuzztape-%x", sha256.Sum256(data))[:24])
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		return "", err
-	}
-	return path, nil
+	return fuzzfile.Write(filepath.Join("testdata", "fuzz", target), data)
 }
 
 // readCorpusFile reads a seed corpus file holding the single []byte
-// value a Machine target takes. It reports an error for the other
-// shapes go test's format allows — a different version, or a record of
-// several typed values — rather than guessing at them.
+// value a Machine target takes.
 func readCorpusFile(path string) ([]byte, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	if len(lines) != 2 || strings.TrimSpace(lines[0]) != corpusHeader {
-		return nil, fmt.Errorf("%s: not a %s corpus file holding one []byte", path, corpusHeader)
-	}
-	v, ok := strings.CutPrefix(strings.TrimSpace(lines[1]), "[]byte(")
-	if !ok {
-		return nil, fmt.Errorf("%s: corpus value is not a []byte", path)
-	}
-	v, ok = strings.CutSuffix(v, ")")
-	if !ok {
-		return nil, fmt.Errorf("%s: malformed corpus value", path)
-	}
-	s, err := strconv.Unquote(v)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %v", path, err)
-	}
-	return []byte(s), nil
+	return fuzzfile.Read(path)
 }
