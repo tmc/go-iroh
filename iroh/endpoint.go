@@ -231,10 +231,15 @@ func WithSourceAddressValidation(f func(net.Addr) bool) Option {
 // connection closes with a QUIC NO_VIABLE_PATH transport error instead of an
 // idle timeout.
 //
-// f runs on the connection's packet-processing goroutine, at most once per
-// distinct address per connection, and must not block. With no filter set
-// none of these checks run. Data accepted as 0-RTT early data may reach the
-// application before the first-path check, as with [EndpointHooks].
+// f may be called concurrently and repeatedly: dial targets and first paths
+// are checked on the calling goroutine, later paths on the connection's
+// packet-processing goroutine, which caches a few verdicts per connection.
+// f must be fast and must not block. With no filter set none of these checks
+// run. Data accepted as 0-RTT early data may reach the application before the
+// first-path check, as with [EndpointHooks].
+//
+// Rust iroh has no equivalent; the filter is local policy and changes nothing
+// on the wire.
 func WithPathFilter(f PathFilter) Option {
 	return func(c *config) error {
 		c.pathFilter = f

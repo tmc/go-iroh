@@ -2,6 +2,7 @@ package iroh_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -236,4 +237,26 @@ func ExampleRouter() {
 	got, _ := io.ReadAll(s)
 	fmt.Printf("%s\n", got)
 	// Output: hello
+}
+
+// ExampleWithPathFilter restricts an endpoint's connections to loopback
+// paths. A dial to any other address fails with [iroh.ErrPathRefused].
+func ExampleWithPathFilter() {
+	ctx := context.Background()
+	loopbackOnly := func(remote key.EndpointID, addr netaddr.TransportAddr) bool {
+		ip, ok := addr.(netaddr.IPAddr)
+		return ok && ip.Addr.Addr().IsLoopback()
+	}
+	ep, err := iroh.Bind(ctx, iroh.WithPathFilter(loopbackOnly))
+	if err != nil {
+		fmt.Println("bind:", err)
+		return
+	}
+	defer ep.Shutdown(ctx)
+
+	sk, _ := key.GenerateSecretKey()
+	remote := netaddr.NewEndpointAddr(sk.Public().EndpointID()).WithIP(netip.MustParseAddrPort("192.0.2.1:4433"))
+	_, err = ep.Connect(ctx, remote, "example/0")
+	fmt.Println(errors.Is(err, iroh.ErrPathRefused))
+	// Output: true
 }

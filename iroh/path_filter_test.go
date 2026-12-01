@@ -230,6 +230,11 @@ func TestPathFilterQNTPath(t *testing.T) {
 			if !log.saw(netaddr.IPAddr{Addr: serverQAD}) {
 				t.Fatalf("filter never asked about %v; NAT traversal did not reach it (saw %v)", serverQAD, log.seen)
 			}
+			for _, p := range serverConn.qc.Paths() {
+				if p.ID != 0 && p.Validated {
+					t.Fatalf("server validated path %d to %v", p.ID, p.RemoteAddr)
+				}
+			}
 			if sel, ok := clientActor.SelectedPath(); !ok || sel.Kind() != socket.AddrRelay {
 				t.Fatalf("selected path = %v, %v; want the relay", sel, ok)
 			}
@@ -242,5 +247,44 @@ func TestPathFilterQNTPath(t *testing.T) {
 				t.Fatalf("server ReadDatagram = %q, %v; want %q", got, err, msg)
 			}
 		})
+	}
+}
+
+// TestPathFilterSeesUnmappedIPv4 checks that a dual-stack server's filter sees
+// an IPv4 client as a plain IPv4 address, not an IPv4-mapped IPv6 one.
+func TestPathFilterSeesUnmappedIPv4(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	const alpn = "iroh-pathfilter/0"
+	log := &pathLog{allow: allowIP("127.0.0.1")}
+	server, err := Bind(ctx, WithALPNs(alpn), WithPathFilter(log.filter))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Shutdown(context.Background())
+	client, err := Bind(ctx, WithBindAddr(netip.MustParseAddrPort("127.0.0.1:0")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Shutdown(context.Background())
+	accepted := make(chan error, 1)
+	go func() {
+		conn, err := server.Accept(ctx)
+		if err == nil {
+			conn.CloseWithError(0, "")
+		}
+		accepted <- err
+	}()
+	target := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), server.LocalAddr().Port())
+	conn, err := client.Connect(ctx, netaddr.NewEndpointAddr(server.ID()).WithIP(target), alpn)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer conn.CloseWithError(0, "")
+	if err := <-accepted; err != nil {
+		t.Fatalf("server Accept: %v (filter saw %v)", err, log.seen)
+	}
+	if want := (netaddr.IPAddr{Addr: client.LocalAddr()}); !log.saw(want) {
+		t.Fatalf("filter saw %v, want %v", log.seen, want)
 	}
 }
