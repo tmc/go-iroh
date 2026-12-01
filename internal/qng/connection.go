@@ -340,6 +340,13 @@ type Conn struct {
 	connStateMutex sync.Mutex
 	connState      ConnectionState
 
+	// pathFilter is installed by SetPathFilter; the verdict cache and
+	// lastRefusedRcv belong to the run loop. See path_filter.go.
+	pathFilter      atomic.Pointer[pathFilter]
+	pathVerdictsFor *pathFilter
+	pathVerdicts    []pathVerdict
+	lastRefusedRcv  monotime.Time
+
 	logID     string
 	qlogTrace qlogwriter.Trace
 	qlogger   qlogwriter.Recorder
@@ -841,7 +848,7 @@ runLoop:
 			idleTimeoutStartTime := c.idleTimeoutStartTime()
 			if (!c.handshakeComplete && now.Sub(idleTimeoutStartTime) >= c.config.HandshakeIdleTimeout) ||
 				(c.handshakeComplete && !now.Before(c.nextIdleTimeoutTime())) {
-				c.destroyImpl(qerr.ErrIdleTimeout)
+				c.destroyImpl(c.idleTimeoutError())
 				break runLoop
 			}
 		}
@@ -1520,6 +1527,14 @@ func (c *Conn) handleShortHeaderPacket(
 				Trigger:                 qlog.PacketDropDuplicate,
 			})
 		}
+		return false, nil
+	}
+
+	// The path filter sees every packet from an address other than the
+	// current one before any of its frames are handled, so a refused address
+	// never creates a path, gets a PATH_RESPONSE, or resets the idle timer.
+	if c.config.RequirePathFilter && c.refusePacketPath(p.remoteAddr, p.rcvTime) {
+		c.logger.Debugf("Dropping packet from %s refused by path filter.", p.remoteAddr)
 		return false, nil
 	}
 

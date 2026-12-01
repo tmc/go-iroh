@@ -193,6 +193,11 @@ type Config struct {
 	Allow0RTT bool
 	// Enable QUIC datagram support (RFC 9221).
 	EnableDatagrams bool
+	// RequirePathFilter makes each connection consult the filter installed
+	// by [Conn.SetPathFilter] before it uses a remote address other than its
+	// current one. Until a filter is installed, every other address is
+	// refused.
+	RequirePathFilter bool
 	// Enable QUIC Stream Resets with Partial Delivery.
 	// See https://datatracker.ietf.org/doc/html/draft-ietf-quic-reliable-stream-reset-09.
 	EnableStreamResetPartialDelivery bool

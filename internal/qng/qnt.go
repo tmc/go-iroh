@@ -330,11 +330,25 @@ func (c *Conn) qntNextProbeFrame() (netip.AddrPort, ackhandler.Frame, bool, erro
 	if _, err := rand.Read(challenge[:]); err != nil {
 		return netip.AddrPort{}, ackhandler.Frame{}, false, err
 	}
-	remote, frame, ok := c.qntPopPendingProbe(challenge)
-	if !ok {
-		return netip.AddrPort{}, ackhandler.Frame{}, false, nil
+	for {
+		remote, frame, ok := c.qntPopPendingProbe(challenge)
+		if !ok {
+			return netip.AddrPort{}, ackhandler.Frame{}, false, nil
+		}
+		if c.config.RequirePathFilter && !c.pathAllowed(remote) {
+			c.qntForgetProbe(challenge)
+			continue
+		}
+		return remote, ackhandler.Frame{Frame: frame}, true, nil
 	}
-	return remote, ackhandler.Frame{Frame: frame}, true, nil
+}
+
+// qntForgetProbe drops the record of a probe that was popped but not sent.
+func (c *Conn) qntForgetProbe(challenge [8]byte) {
+	st := c.qntLocalState()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	delete(st.sentProbes, challenge)
 }
 
 func (c *Conn) qntPopPendingProbe(challenge [8]byte) (netip.AddrPort, *wire.PathChallengeFrame, bool) {
