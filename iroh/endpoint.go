@@ -57,6 +57,7 @@ type Endpoint struct {
 	disableIP    bool
 	relayFirst   bool
 	verifySource func(net.Addr) bool
+	pathFilter   PathFilter
 	hooks        []EndpointHooks
 	custom       []CustomTransport
 
@@ -139,6 +140,7 @@ type config struct {
 	pathSelector     socket.PathSelector
 	relayFirst       bool
 	verifySource     func(net.Addr) bool
+	pathFilter       PathFilter
 	hooks            []EndpointHooks
 	custom           []CustomTransport
 	proxy            func(*url.URL) (*url.URL, error)
@@ -210,6 +212,42 @@ func WithSourceAddressValidation(f func(net.Addr) bool) Option {
 		return nil
 	}
 }
+
+// WithPathFilter restricts the network paths connections may use. f is
+// consulted with the remote endpoint and the path's transport address
+// ([netaddr.IPAddr], [netaddr.RelayAddr] or [netaddr.CustomAddr]):
+//
+//   - for the first path of every connection, once the handshake has
+//     authenticated the remote; a refused connection is closed and the accept
+//     or connect fails with an error wrapping [ErrPathRefused];
+//   - for each dial target before it is dialed;
+//   - for every later path, incoming or outgoing: packets from a refused
+//     address are dropped before any frame is processed, so a refused address
+//     never becomes a path (multipath, NAT traversal, or migration), and NAT
+//     traversal probes are never sent to it.
+//
+// A refused migration keeps the connection on its current path. If that path
+// then goes silent while packets keep arriving on refused paths, the
+// connection closes with a QUIC NO_VIABLE_PATH transport error instead of an
+// idle timeout.
+//
+// f runs on the connection's packet-processing goroutine, at most once per
+// distinct address per connection, and must not block. With no filter set
+// none of these checks run. Data accepted as 0-RTT early data may reach the
+// application before the first-path check, as with [EndpointHooks].
+func WithPathFilter(f PathFilter) Option {
+	return func(c *config) error {
+		c.pathFilter = f
+		return nil
+	}
+}
+
+// PathFilter reports whether a connection to remote may use the network path
+// addr. See [WithPathFilter].
+type PathFilter func(remote key.EndpointID, addr netaddr.TransportAddr) bool
+
+// ErrPathRefused reports that [WithPathFilter] refused every path to a remote.
+var ErrPathRefused = errors.New("iroh: path refused by filter")
 
 // WithBindAddr sets the local UDP address to bind. The default is an
 // OS-assigned port on the IPv6 unspecified address, which the OS gives a
@@ -611,6 +649,9 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 		// the TLS server name (ServerName(id)), the same per-peer bucketing the
 		// session cache uses. The capacity matches maxTLSTickets.
 		TokenStore: quic.NewLRUTokenStore(32, 8),
+		// The first path is checked in afterHandshake, which installs the
+		// per-connection filter; until then qng refuses every other path.
+		RequirePathFilter: c.pathFilter != nil,
 	}
 	if c.transportConfig != nil {
 		if c.transportConfig.KeepAlivePeriod != 0 {
@@ -677,6 +718,7 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 		disableIP:    c.disableIP || udp == nil,
 		relayFirst:   c.relayFirst,
 		verifySource: c.verifySource,
+		pathFilter:   c.pathFilter,
 		hooks:               append([]EndpointHooks(nil), c.hooks...),
 		custom:              append([]CustomTransport(nil), c.custom...),
 		lookup:              c.lookup,
@@ -1544,6 +1586,9 @@ func (e *Endpoint) connectEarly(ctx context.Context, addr netaddr.EndpointAddr, 
 		}
 	}
 	if len(dials) == 0 {
+		if e.pathFilter != nil && len(addr.Addrs()) > 0 {
+			return nil, fmt.Errorf("iroh: connect to %s: %w", addr.ID, ErrPathRefused)
+		}
 		return nil, ErrNoAddress
 	}
 
@@ -1711,6 +1756,9 @@ func (e *Endpoint) dialTargets(addr netaddr.EndpointAddr) []net.Addr {
 	targets = append(targets, customs...)
 	if !e.relayFirst {
 		targets = append(targets, relays...)
+	}
+	if e.pathFilter != nil {
+		targets = slices.DeleteFunc(targets, func(t net.Addr) bool { return !e.allowPath(addr.ID, t) })
 	}
 	// The address set is sorted by netaddr.TransportAddr.Compare, so slot order
 	// carries no reachability information.
@@ -1971,6 +2019,11 @@ func (e *Endpoint) beforeConnect(ctx context.Context, addr netaddr.EndpointAddr,
 }
 
 func (e *Endpoint) afterHandshake(ctx context.Context, conn *Conn) error {
+	if e.pathFilter != nil {
+		if err := e.admitFirstPath(conn); err != nil {
+			return err
+		}
+	}
 	for _, h := range e.hooks {
 		err := h.AfterHandshake(ctx, conn)
 		if err != nil {
@@ -1985,6 +2038,30 @@ func (e *Endpoint) afterHandshake(ctx context.Context, conn *Conn) error {
 		}
 	}
 	return nil
+}
+
+// admitFirstPath checks conn's current path against the path filter and
+// installs the filter for its later paths.
+func (e *Endpoint) admitFirstPath(conn *Conn) error {
+	qc := conn.qc
+	remote := conn.RemoteID()
+	allow := func(addr net.Addr) bool { return e.allowPath(remote, addr) }
+	qc.SetPathFilter(allow)
+	if ra := qc.RemoteAddr(); !allow(ra) {
+		qc.CloseWithError(0, "path refused")
+		return fmt.Errorf("iroh: accept %s from %v: %w", remote, ra, ErrPathRefused)
+	}
+	return nil
+}
+
+// allowPath reports whether the path filter allows QUIC remote address ra,
+// as the magic socket sees it, for a connection to remote.
+func (e *Endpoint) allowPath(remote key.EndpointID, ra net.Addr) bool {
+	addr, _ := transportAddrFromSocket(e.sock.PathAddr(remote, ra))
+	if addr == nil {
+		return false
+	}
+	return e.pathFilter(remote, addr)
 }
 
 // registerConn registers an established QUIC connection with the per-remote
