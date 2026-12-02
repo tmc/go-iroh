@@ -1039,9 +1039,7 @@ func (g *Gossip) disconnect(peer PeerID) {
 	delete(g.peerSenders, peer)
 	delete(g.peerOpenTopics, peer)
 	g.mu.Unlock()
-	if sender != nil {
-		_ = sender.Close()
-	}
+	closeConn(sender)
 }
 
 // Topic is a local subscription to one gossip topic.
