@@ -584,6 +584,7 @@ func (g *Gossip) handleLocked(in gossipproto.InEvent) []gossipproto.OutEvent {
 // consistent. It returns ctx.Err() if any message was abandoned.
 func (g *Gossip) dispatch(ctx context.Context, events []gossipproto.OutEvent) error {
 	var err error
+	var peerData []gossipproto.OutEvent
 	for _, ev := range events {
 		g.metrics.actorTickMain.Add(1)
 		switch ev.Kind {
@@ -595,7 +596,7 @@ func (g *Gossip) dispatch(ctx context.Context, events []gossipproto.OutEvent) er
 		case gossipproto.EmitEvent:
 			g.emit(ev.Topic, ev.Event, ev.Generation)
 		case gossipproto.PeerDataEvent:
-			g.emitPeerData(ev.Topic, ev.To, ev.Data, ev.Generation)
+			peerData = append(peerData, ev)
 		case gossipproto.ScheduleTimer:
 			g.schedule(ev.After, ev.Timer)
 		case gossipproto.DisconnectPeer:
@@ -610,6 +611,10 @@ func (g *Gossip) dispatch(ctx context.Context, events []gossipproto.OutEvent) er
 				g.disconnect(ev.To)
 			}
 		}
+	}
+	// A join reports the neighbor before the metadata it introduced.
+	for _, ev := range peerData {
+		g.emitPeerData(ev.Topic, ev.To, ev.Data, ev.Generation)
 	}
 	g.finishUnwantedStreams()
 	return err
