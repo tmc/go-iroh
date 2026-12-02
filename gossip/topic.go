@@ -1,6 +1,7 @@
 package gossip
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tmc/go-iroh/dns"
 	"github.com/tmc/go-iroh/internal/gossipproto"
 	"github.com/tmc/go-iroh/iroh"
 	"github.com/tmc/go-iroh/key"
@@ -124,6 +126,8 @@ type Gossip struct {
 	rejoins        map[TopicID]*rejoin
 	nextGeneration uint64
 	peerAddrs      map[PeerID]netaddr.EndpointAddr
+	learnedAddrs   map[PeerID]netaddr.EndpointAddr
+	localData      gossipproto.PeerData
 	peerSenders    map[PeerID]*Sender
 	peerOpenTopics map[PeerID]map[TopicID]struct{}
 	sendQueues     map[PeerID]*sendQueue
@@ -148,6 +152,7 @@ func NewGossip(ep *iroh.Endpoint, opts ...GossipOption) *Gossip {
 		generations:    make(map[TopicID]uint64),
 		rejoins:        make(map[TopicID]*rejoin),
 		peerAddrs:      make(map[PeerID]netaddr.EndpointAddr),
+		learnedAddrs:   make(map[PeerID]netaddr.EndpointAddr),
 		peerSenders:    make(map[PeerID]*Sender),
 		peerOpenTopics: make(map[PeerID]map[TopicID]struct{}),
 		sendQueues:     make(map[PeerID]*sendQueue),
@@ -527,7 +532,40 @@ func (g *Gossip) handleLocked(in gossipproto.InEvent) []gossipproto.OutEvent {
 	if g.state == nil {
 		return nil
 	}
+	// Gossip uses the same postcard address data as Rust iroh-gossip.
+	// Refresh it before membership events construct introductions.
+	if in.Kind != gossipproto.UpdatePeerData {
+		data, err := encodeDiscoveryPeerData(dns.NewEndpointData(g.ep.Addr().Addrs()...))
+		if err == nil && !bytes.Equal(data, g.localData) {
+			g.localData = data
+			g.state.Handle(gossipproto.InEvent{Kind: gossipproto.UpdatePeerData, Data: data, Now: in.Now})
+		}
+	}
 	out := g.state.Handle(in)
+	// Learn routes while still under the protocol lock, before dispatch can
+	// start a writer for a newly introduced peer.
+	for _, event := range out {
+		if event.Kind != gossipproto.PeerDataEvent || event.Data == nil {
+			continue
+		}
+		id, err := endpointFromPeerID(event.To)
+		if err != nil || id.Equal(g.ep.ID()) {
+			continue
+		}
+		data, err := decodeDiscoveryPeerData(*event.Data)
+		if err != nil || len(data.Addrs()) == 0 {
+			continue
+		}
+		// Bound route hints learned from untrusted membership traffic.
+		if _, exists := g.learnedAddrs[event.To]; !exists && len(g.learnedAddrs) >= discoveryPeerCap {
+			for peer := range g.learnedAddrs {
+				delete(g.learnedAddrs, peer)
+				break
+			}
+		}
+		addrs := data.Addrs()
+		g.learnedAddrs[event.To] = netaddr.NewEndpointAddr(id).WithAddrs(addrs[:min(len(addrs), discoveryAddrCap)]...)
+	}
 	for i := range out {
 		out[i].Generation = g.generations[out[i].Topic]
 	}
@@ -825,10 +863,17 @@ func (g *Gossip) send(q *sendQueue, peer PeerID, item sendItem) error {
 	g.mu.Lock()
 	sender := g.peerSenders[peer]
 	addr, hasAddr := g.peerAddrs[peer]
+	if !hasAddr {
+		addr, hasAddr = g.learnedAddrs[peer]
+	}
 	g.mu.Unlock()
 	if sender == nil {
 		if !hasAddr {
-			return fmt.Errorf("gossip: no address for peer %s", peer)
+			id, err := endpointFromPeerID(peer)
+			if err != nil {
+				return err
+			}
+			addr = netaddr.NewEndpointAddr(id)
 		}
 		var err error
 		if sender, err = g.connect(q, peer, addr); err != nil {
