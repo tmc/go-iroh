@@ -13,12 +13,27 @@
 package tls
 
 import (
-	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/rsa"
+	"crypto/mldsa"
 	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"time"
+
+	"golang.org/x/crypto/cryptobyte"
+	cb_asn1 "golang.org/x/crypto/cryptobyte/asn1"
+)
+
+// rawPublicKeyValidityWindow bounds the synthetic NotAfter attached to parsed
+// RFC 7250 raw public keys so cached session tickets cannot outlive policy
+// upgrades indefinitely.
+const rawPublicKeyValidityWindow = 24 * time.Hour
+
+var (
+	oidPublicKeyEd25519 = asn1.ObjectIdentifier{1, 3, 101, 112}
+	oidPublicKeyMLDSA44 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 17}
+	oidPublicKeyMLDSA65 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}
+	oidPublicKeyMLDSA87 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 19}
 )
 
 // RawPublicKeys, when set on a [Config], makes the connection use RFC 7250 raw
@@ -55,15 +70,55 @@ func MarshalRawPublicKeyCertificate(pub any, priv any) (Certificate, error) {
 	return Certificate{Certificate: [][]byte{spki}, PrivateKey: priv}, nil
 }
 
+// parseStrictRawPublicKeySPKI decodes a DER SubjectPublicKeyInfo strictly,
+// accepting only Ed25519 and RFC 9881 ML-DSA (44/65/87) keys with absent
+// AlgorithmIdentifier parameters, zero unused bits, and no trailing bytes.
+func parseStrictRawPublicKeySPKI(spki []byte) (any, error) {
+	s := cryptobyte.String(spki)
+	var seq, algSeq cryptobyte.String
+	var oid asn1.ObjectIdentifier
+	var pubBytes []byte
+	if !s.ReadASN1(&seq, cb_asn1.SEQUENCE) || !s.Empty() {
+		return nil, errors.New("invalid SubjectPublicKeyInfo DER")
+	}
+	if !seq.ReadASN1(&algSeq, cb_asn1.SEQUENCE) {
+		return nil, errors.New("invalid AlgorithmIdentifier DER")
+	}
+	if !algSeq.ReadASN1ObjectIdentifier(&oid) || !algSeq.Empty() {
+		return nil, errors.New("invalid or parameterized AlgorithmIdentifier")
+	}
+	if !seq.ReadASN1BitStringAsBytes(&pubBytes) || !seq.Empty() {
+		return nil, errors.New("invalid subjectPublicKey BIT STRING")
+	}
+	switch {
+	case oid.Equal(oidPublicKeyEd25519):
+		if len(pubBytes) != ed25519.PublicKeySize {
+			return nil, errors.New("invalid Ed25519 public key length")
+		}
+		out := make(ed25519.PublicKey, ed25519.PublicKeySize)
+		copy(out, pubBytes)
+		return out, nil
+	case oid.Equal(oidPublicKeyMLDSA44):
+		return mldsa.NewPublicKey(mldsa.MLDSA44(), pubBytes)
+	case oid.Equal(oidPublicKeyMLDSA65):
+		return mldsa.NewPublicKey(mldsa.MLDSA65(), pubBytes)
+	case oid.Equal(oidPublicKeyMLDSA87):
+		return mldsa.NewPublicKey(mldsa.MLDSA87(), pubBytes)
+	default:
+		return nil, errors.New("unsupported raw public key algorithm OID")
+	}
+}
+
 // parseRawPublicKeyCert parses a DER SubjectPublicKeyInfo into a synthetic
 // *x509.Certificate carrying only the PublicKey and PublicKeyAlgorithm, so the
 // existing CertificateVerify path (which reads peerCertificates[0].PublicKey)
 // works unchanged.
 func parseRawPublicKeyCert(spki []byte) (*x509.Certificate, error) {
-	pub, err := x509.ParsePKIXPublicKey(spki)
+	pub, err := parseStrictRawPublicKeySPKI(spki)
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	cert := &x509.Certificate{
 		// Raw mirrors RawSubjectPublicKeyInfo so the cert survives the session-ticket
 		// round trip: SessionState.Bytes serializes peer certificates by their Raw
@@ -74,14 +129,11 @@ func parseRawPublicKeyCert(spki []byte) (*x509.Certificate, error) {
 		RawSubjectPublicKeyInfo: spki,
 		PublicKey:               pub,
 		PublicKeyAlgorithm:      publicKeyAlgorithmFor(pub),
-		// RFC 7250 raw public keys carry no validity period: the SubjectPublicKeyInfo
-		// has no NotBefore/NotAfter, and none is sent on the wire. The TLS session
-		// resumption logic (handshake_client.go loadSession, handshake_server_tls13.go
-		// checkForResumption) nonetheless guards on peerCertificates[0].NotAfter, so an
-		// unbounded window keeps cached raw-key sessions valid for 0-RTT instead of
-		// being discarded as expired. These fields are purely local and never serialized.
-		NotBefore: time.Unix(0, 0),
-		NotAfter:  time.Unix(1<<62, 0),
+		// RFC 7250 raw public keys carry no validity period on the wire. Use a
+		// bounded local validity window so cached raw-key sessions work for 0-RTT
+		// without remaining resumable indefinitely across policy changes.
+		NotBefore: now.Add(-time.Hour),
+		NotAfter:  now.Add(rawPublicKeyValidityWindow),
 	}
 	return cert, nil
 }
@@ -112,10 +164,8 @@ func publicKeyAlgorithmFor(pub any) x509.PublicKeyAlgorithm {
 	switch pub.(type) {
 	case ed25519.PublicKey:
 		return x509.Ed25519
-	case *ecdsa.PublicKey:
-		return x509.ECDSA
-	case *rsa.PublicKey:
-		return x509.RSA
+	case *mldsa.PublicKey:
+		return x509.MLDSA
 	default:
 		return x509.UnknownPublicKeyAlgorithm
 	}

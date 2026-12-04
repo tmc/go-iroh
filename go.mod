@@ -1,6 +1,6 @@
 module github.com/tmc/go-iroh
 
-go 1.26.0
+go 1.27.0
 
 require filippo.io/edwards25519 v1.2.0
 
