@@ -2,9 +2,11 @@ package iroh
 
 import (
 	"crypto/ed25519"
+	stdtls "crypto/tls"
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	tls "github.com/tmc/go-iroh/internal/itls/tls"
@@ -50,12 +52,55 @@ func (p KeyExchangePolicy) curves() []tls.CurveID {
 	case KeyExchangeClassical:
 		return []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}
 	case KeyExchangePreferPQ:
-		return []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256, tls.CurveP384}
+		return []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, tls.X25519, tls.CurveP256, tls.CurveP384}
 	case KeyExchangePQOnly:
-		return []tls.CurveID{tls.X25519MLKEM768}
+		return []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024}
 	default:
 		return nil
 	}
+}
+
+// CurvePreferences returns the standard library [stdtls.CurveID] slice matching
+// p, suitable for [stdtls.Config.CurvePreferences] on relay and DNS-over-TLS
+// connections. It returns nil for [KeyExchangeDefault] to use the Go standard
+// library default.
+func (p KeyExchangePolicy) CurvePreferences() []stdtls.CurveID {
+	switch p {
+	case KeyExchangeClassical:
+		return []stdtls.CurveID{stdtls.X25519, stdtls.CurveP256, stdtls.CurveP384, stdtls.CurveP521}
+	case KeyExchangePreferPQ:
+		return []stdtls.CurveID{stdtls.X25519MLKEM768, stdtls.SecP384r1MLKEM1024, stdtls.X25519, stdtls.CurveP256, stdtls.CurveP384}
+	case KeyExchangePQOnly:
+		return []stdtls.CurveID{stdtls.X25519MLKEM768, stdtls.SecP384r1MLKEM1024}
+	default:
+		return nil
+	}
+}
+
+// policySessionCache isolates cached TLS 1.3 session tickets by KeyExchangePolicy
+// so upgrading from a classical policy to a post-quantum policy never resumes a
+// ticket minted under a weaker key-exchange group.
+type policySessionCache struct {
+	base   tls.ClientSessionCache
+	prefix string
+}
+
+func wrapSessionCacheForPolicy(cache tls.ClientSessionCache, policy KeyExchangePolicy) tls.ClientSessionCache {
+	if cache == nil {
+		return nil
+	}
+	return policySessionCache{
+		base:   cache,
+		prefix: strconv.Itoa(int(policy)) + ":",
+	}
+}
+
+func (c policySessionCache) Get(sessionKey string) (*tls.ClientSessionState, bool) {
+	return c.base.Get(c.prefix + sessionKey)
+}
+
+func (c policySessionCache) Put(sessionKey string, cs *tls.ClientSessionState) {
+	c.base.Put(c.prefix+sessionKey, cs)
 }
 
 // ServerName returns the TLS server name (SNI) iroh uses to address id:
@@ -126,7 +171,11 @@ func peerEndpointID(cs tls.ConnectionState) (key.EndpointID, error) {
 // mirrors the Rust client config, which enables early data and stores tickets
 // in a ClientSessionMemoryCache (iroh/src/tls.rs:86-87).
 func clientTLSConfig(sk key.SecretKey, want key.EndpointID, alpns []string, cache tls.ClientSessionCache) (*tls.Config, error) {
-	return clientTLSConfigWithCurves(sk, want, alpns, cache, nil)
+	return clientTLSConfigWithPolicy(sk, want, alpns, cache, KeyExchangeDefault)
+}
+
+func clientTLSConfigWithPolicy(sk key.SecretKey, want key.EndpointID, alpns []string, cache tls.ClientSessionCache, policy KeyExchangePolicy) (*tls.Config, error) {
+	return clientTLSConfigWithCurves(sk, want, alpns, wrapSessionCacheForPolicy(cache, policy), policy.curves())
 }
 
 func clientTLSConfigWithCurves(sk key.SecretKey, want key.EndpointID, alpns []string, cache tls.ClientSessionCache, curves []tls.CurveID) (*tls.Config, error) {

@@ -3,6 +3,7 @@ package socket
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"errors"
 	mrand "math/rand/v2"
 	"net/url"
@@ -165,6 +166,9 @@ type RelayActorConfig struct {
 	Map *relay.Map
 	// Proxy selects an HTTP proxy for relay connections. Nil disables proxying.
 	Proxy func(*url.URL) (*url.URL, error)
+	// TLSConfig customizes TLS for HTTPS/WebSocket relay connections (for
+	// example, to enforce a KeyExchangePolicy). Nil uses the default TLS config.
+	TLSConfig *tls.Config
 	// dialer overrides the relay dial function. nil uses [defaultRelayDialer].
 	dialer relayDialer
 }
@@ -676,6 +680,7 @@ func (r *activeRelay) dial() (relayClient, bool, error) {
 			SecretKey: r.parent.cfg.SecretKey,
 			AuthToken: r.parent.authTokenFor(r.url),
 			Proxy:     r.parent.cfg.Proxy,
+			TLSConfig: r.parent.cfg.TLSConfig,
 		})
 		done <- result{c: c, err: err}
 	}()

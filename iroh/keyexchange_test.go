@@ -2,11 +2,14 @@ package iroh
 
 import (
 	"context"
+	stdtls "crypto/tls"
 	"errors"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
+	itls "github.com/tmc/go-iroh/internal/itls/tls"
 	"github.com/tmc/go-iroh/key"
 	"github.com/tmc/go-iroh/netaddr"
 )
@@ -136,5 +139,33 @@ func TestWithKeyExchangePolicyRejectsInvalidValue(t *testing.T) {
 	defer cancel()
 	if _, err := Bind(ctx, WithKeyExchangePolicy(KeyExchangePolicy(255))); err == nil {
 		t.Fatal("Bind accepted invalid key exchange policy")
+	}
+}
+
+func TestSessionCacheIsolatesByKeyExchangePolicy(t *testing.T) {
+	base := NewSessionCache()
+	classical := wrapSessionCacheForPolicy(base, KeyExchangeClassical)
+	pqOnly := wrapSessionCacheForPolicy(base, KeyExchangePQOnly)
+
+	sentinel := &itls.ClientSessionState{}
+	classical.Put("peer.iroh.invalid", sentinel)
+
+	if got, ok := classical.Get("peer.iroh.invalid"); !ok || got != sentinel {
+		t.Fatalf("classical.Get = (%v, %v), want sentinel", got, ok)
+	}
+	if got, ok := pqOnly.Get("peer.iroh.invalid"); ok || got != nil {
+		t.Fatalf("pqOnly.Get leaked classical ticket: (%v, %v)", got, ok)
+	}
+}
+
+func TestKeyExchangePolicyCurvePreferences(t *testing.T) {
+	if got := KeyExchangeDefault.CurvePreferences(); got != nil {
+		t.Fatalf("KeyExchangeDefault.CurvePreferences() = %v, want nil", got)
+	}
+	if got := KeyExchangePQOnly.CurvePreferences(); !slices.Equal(got, []stdtls.CurveID{stdtls.X25519MLKEM768, stdtls.SecP384r1MLKEM1024}) {
+		t.Fatalf("KeyExchangePQOnly.CurvePreferences() = %v", got)
+	}
+	if got := KeyExchangeClassical.CurvePreferences(); slices.Contains(got, stdtls.X25519MLKEM768) {
+		t.Fatalf("KeyExchangeClassical.CurvePreferences() unexpectedly contains X25519MLKEM768: %v", got)
 	}
 }
