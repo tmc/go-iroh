@@ -175,8 +175,9 @@ func TestIroh0RTTRejectedFallsBackToFullHandshake(t *testing.T) {
 	if used {
 		t.Fatal("priming connection should not have used 0-RTT")
 	}
+	policyCache := wrapSessionCacheForPolicy(cache, KeyExchangeDefault)
 	if !waitFor(ctx, func() bool {
-		_, ok := cache.Get(ServerName(serverKey.Public().EndpointID()))
+		_, ok := policyCache.Get(ServerName(serverKey.Public().EndpointID()))
 		return ok
 	}) {
 		t.Fatalf("no ticket cached after priming: %v", ctx.Err())
@@ -285,8 +286,9 @@ func dialOnceForTicket(t *testing.T, ctx context.Context, serverKey, clientKey k
 
 	used := conn.ConnectionState().Used0RTT
 	// Give the server a moment to deliver the NewSessionTicket before teardown.
+	policyCache := wrapSessionCacheForPolicy(cache, KeyExchangeDefault)
 	waitFor(ctx, func() bool {
-		_, ok := cache.Get(ServerName(serverKey.Public().EndpointID()))
+		_, ok := policyCache.Get(ServerName(serverKey.Public().EndpointID()))
 		return ok
 	})
 	conn.CloseWithError(0, "")
