@@ -31,6 +31,12 @@ const (
 	// reading stall together and time out together, so however many such
 	// peers there are, they hold up the others for about this long.
 	sendWriteTimeout = 10 * time.Second
+
+	// disconnectDrainTimeout bounds how long a peer's writer waits after
+	// finishing its streams for the remote peer to read the final frames
+	// (such as a broadcast followed by Disconnect) and close the connection
+	// before tearing it down with CONNECTION_CLOSE.
+	disconnectDrainTimeout = 250 * time.Millisecond
 )
 
 // JoinOptions configures a topic subscription.
@@ -608,7 +614,7 @@ func (g *Gossip) dispatch(ctx context.Context, events []gossipproto.OutEvent) er
 				g.abandonQueue(ev.To)
 			}
 			if !ok {
-				g.disconnect(ev.To)
+				g.disconnect(ctx, ev.To, false)
 			}
 		}
 	}
@@ -779,7 +785,7 @@ func (g *Gossip) writeQueue(peer PeerID, q *sendQueue) {
 		g.mu.Unlock()
 
 		if item.disconnect {
-			g.disconnect(peer)
+			g.disconnect(q.ctx, peer, true)
 			continue
 		}
 		if item.finish {
@@ -1038,12 +1044,26 @@ func (g *Gossip) schedule(after time.Duration, timer gossipproto.Timer) {
 	})
 }
 
-func (g *Gossip) disconnect(peer PeerID) {
+func (g *Gossip) disconnect(ctx context.Context, peer PeerID, drain bool) {
 	g.mu.Lock()
 	sender := g.peerSenders[peer]
 	delete(g.peerSenders, peer)
 	delete(g.peerOpenTopics, peer)
 	g.mu.Unlock()
+	if sender == nil {
+		return
+	}
+	_ = sender.Close()
+	if drain && sender.conn != nil {
+		timer := time.NewTimer(disconnectDrainTimeout)
+		defer timer.Stop()
+		select {
+		case <-sender.conn.Context().Done():
+			return
+		case <-ctx.Done():
+		case <-timer.C:
+		}
+	}
 	closeConn(sender)
 }
 
