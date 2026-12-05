@@ -17,6 +17,7 @@ import (
 	"github.com/tmc/go-iroh/key"
 	"github.com/tmc/go-iroh/metrics"
 	"github.com/tmc/go-iroh/netaddr"
+	"github.com/tmc/go-iroh/relay"
 )
 
 func TestRelayServerForwardsDatagramAndPong(t *testing.T) {
@@ -723,5 +724,322 @@ func TestOversizedPacketDroppedWithoutDisconnectingReceiver(t *testing.T) {
 	defer got.Datagrams.Release()
 	if !got.RemoteEndpointID.Equal(idA) || string(got.Datagrams.Contents) != "still here" {
 		t.Fatalf("B got %+v, want %q from A", got, "still here")
+	}
+}
+
+func dialWSURL(httpURL string) string {
+	return "ws" + strings.TrimPrefix(httpURL, "http") + "/relay"
+}
+
+func doV3Handshake(t *testing.T, ctx context.Context, conn *websocket.Conn, sk key.SecretKey, canonicalURL string) any {
+	t.Helper()
+	msgType, data, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read challenge: %v", err)
+	}
+	if msgType != websocket.MessageBinary {
+		t.Fatalf("challenge msgType = %v, want binary", msgType)
+	}
+	frame, err := relayproto.ParseHandshakeFrame(data)
+	if err != nil {
+		t.Fatalf("parse challenge: %v", err)
+	}
+	challenge, ok := frame.(*relayproto.ServerChallenge)
+	if !ok {
+		t.Fatalf("frame = %T, want *ServerChallenge", frame)
+	}
+	auth := relayproto.NewClientAuthBound(sk, challenge.Challenge, canonicalURL)
+	if err := conn.Write(ctx, websocket.MessageBinary, auth.AppendTo(nil)); err != nil {
+		t.Fatalf("write client auth: %v", err)
+	}
+	_, respData, err := conn.Read(ctx)
+	if err != nil {
+		t.Fatalf("read auth response: %v", err)
+	}
+	respFrame, err := relayproto.ParseHandshakeFrame(respData)
+	if err != nil {
+		t.Fatalf("parse auth response: %v", err)
+	}
+	return respFrame
+}
+
+func TestRelayServerV3URLBoundHandshake(t *testing.T) {
+	u1, err := netaddr.ParseRelayURL("https://relay1.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u2, err := netaddr.ParseRelayURL("https://relay2.example.com:8443/prefix/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	canon1, ok := u1.SignatureCanonical()
+	if !ok {
+		t.Fatal("u1 has no canonical form")
+	}
+	canon2, ok := u2.SignatureCanonical()
+	if !ok {
+		t.Fatal("u2 has no canonical form")
+	}
+
+	srv := NewWithOptions(WithRelayURLs(u1, u2))
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	t.Run("matching canonical URL succeeds", func(t *testing.T) {
+		for _, canon := range []string{canon1, canon2} {
+			conn, _, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+				Subprotocols: relayproto.SupportedProtocolVersions(),
+			})
+			if err != nil {
+				t.Fatalf("dial: %v", err)
+			}
+			defer conn.CloseNow()
+
+			if got := conn.Subprotocol(); got != relay.ProtocolV3.WireString() {
+				t.Fatalf("subprotocol = %q, want %q", got, relay.ProtocolV3.WireString())
+			}
+			sk, _ := key.GenerateSecretKey()
+			resp := doV3Handshake(t, ctx, conn, sk, canon)
+			if _, ok := resp.(*relayproto.ServerConfirmsAuth); !ok {
+				t.Fatalf("auth response for %q = %T (%+v), want *ServerConfirmsAuth", canon, resp, resp)
+			}
+		}
+	})
+
+	t.Run("mismatched URL denied", func(t *testing.T) {
+		conn, _, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+			Subprotocols: []string{relay.ProtocolV3.WireString()},
+		})
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		defer conn.CloseNow()
+
+		sk, _ := key.GenerateSecretKey()
+		resp := doV3Handshake(t, ctx, conn, sk, "https://wrong.example.com/")
+		denied, ok := resp.(*relayproto.ServerDeniesAuth)
+		if !ok {
+			t.Fatalf("auth response = %T (%+v), want *ServerDeniesAuth", resp, resp)
+		}
+		if denied.Reason != "signature invalid" {
+			t.Fatalf("deny reason = %q, want %q", denied.Reason, "signature invalid")
+		}
+	})
+
+	t.Run("unbound v2 signature denied on v3", func(t *testing.T) {
+		conn, _, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+			Subprotocols: []string{relay.ProtocolV3.WireString()},
+		})
+		if err != nil {
+			t.Fatalf("dial: %v", err)
+		}
+		defer conn.CloseNow()
+
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("read challenge: %v", err)
+		}
+		frame, err := relayproto.ParseHandshakeFrame(data)
+		if err != nil {
+			t.Fatalf("parse challenge: %v", err)
+		}
+		challenge := frame.(*relayproto.ServerChallenge)
+		sk, _ := key.GenerateSecretKey()
+		auth := relayproto.NewClientAuth(sk, *challenge)
+		if err := conn.Write(ctx, websocket.MessageBinary, auth.AppendTo(nil)); err != nil {
+			t.Fatalf("write auth: %v", err)
+		}
+		_, respData, err := conn.Read(ctx)
+		if err != nil {
+			t.Fatalf("read deny: %v", err)
+		}
+		respFrame, err := relayproto.ParseHandshakeFrame(respData)
+		if err != nil {
+			t.Fatalf("parse deny: %v", err)
+		}
+		denied, ok := respFrame.(*relayproto.ServerDeniesAuth)
+		if !ok || denied.Reason != "signature invalid" {
+			t.Fatalf("resp = %T (%+v), want ServerDeniesAuth(signature invalid)", respFrame, respFrame)
+		}
+	})
+}
+
+func TestRelayServerDynamicSetRelayURLs(t *testing.T) {
+	srv := New()
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	// Without RelayURLs configured, server must not offer v3 and negotiates v2.
+	conn1, _, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+		Subprotocols: relayproto.SupportedProtocolVersions(),
+	})
+	if err != nil {
+		t.Fatalf("dial without relay URLs: %v", err)
+	}
+	if got := conn1.Subprotocol(); got != relay.ProtocolV2.WireString() {
+		conn1.CloseNow()
+		t.Fatalf("subprotocol without relay URLs = %q, want %q", got, relay.ProtocolV2.WireString())
+	}
+	conn1.CloseNow()
+
+	// Invalid URL returns an error and does not enable v3.
+	if err := srv.SetRelayURLs(netaddr.RelayURL{}); !errors.Is(err, relayproto.ErrInvalidRelayURL) {
+		t.Fatalf("SetRelayURLs(zero) = %v, want ErrInvalidRelayURL", err)
+	}
+
+	// Setting valid relay URLs at runtime enables v3 for subsequent connections.
+	u, err := netaddr.ParseRelayURL(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canon, ok := u.SignatureCanonical()
+	if !ok {
+		t.Fatal("ts.URL has no canonical form")
+	}
+	if err := srv.SetRelayURLs(u); err != nil {
+		t.Fatalf("SetRelayURLs: %v", err)
+	}
+
+	conn2, _, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+		Subprotocols: relayproto.SupportedProtocolVersions(),
+	})
+	if err != nil {
+		t.Fatalf("dial after SetRelayURLs: %v", err)
+	}
+	defer conn2.CloseNow()
+	if got := conn2.Subprotocol(); got != relay.ProtocolV3.WireString() {
+		t.Fatalf("subprotocol after SetRelayURLs = %q, want %q", got, relay.ProtocolV3.WireString())
+	}
+	sk, _ := key.GenerateSecretKey()
+	resp := doV3Handshake(t, ctx, conn2, sk, canon)
+	if _, ok := resp.(*relayproto.ServerConfirmsAuth); !ok {
+		t.Fatalf("v3 auth after SetRelayURLs = %T (%+v), want *ServerConfirmsAuth", resp, resp)
+	}
+
+	// Clearing relay URLs stops offering v3 again.
+	if err := srv.SetRelayURLs(); err != nil {
+		t.Fatalf("SetRelayURLs(): %v", err)
+	}
+	conn3, _, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+		Subprotocols: relayproto.SupportedProtocolVersions(),
+	})
+	if err != nil {
+		t.Fatalf("dial after clearing relay URLs: %v", err)
+	}
+	defer conn3.CloseNow()
+	if got := conn3.Subprotocol(); got != relay.ProtocolV2.WireString() {
+		t.Fatalf("subprotocol after clear = %q, want %q", got, relay.ProtocolV2.WireString())
+	}
+}
+
+func TestRelayServerPreUpgradeHTTP426(t *testing.T) {
+	u, err := netaddr.ParseRelayURL("https://relay.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name              string
+		opts              []Option
+		clientSubprotos   []string
+		wantOfferedHeader string
+	}{
+		{
+			name:              "min v3 rejects v1",
+			opts:              []Option{WithMinProtocolVersion(relay.ProtocolV3), WithRelayURLs(u)},
+			clientSubprotos:   []string{relay.ProtocolV1.WireString()},
+			wantOfferedHeader: "iroh-relay-v3",
+		},
+		{
+			name:              "min v3 rejects missing subprotocol",
+			opts:              []Option{WithMinProtocolVersion(relay.ProtocolV3), WithRelayURLs(u)},
+			clientSubprotos:   nil,
+			wantOfferedHeader: "iroh-relay-v3",
+		},
+		{
+			name:              "min v3 without relay URLs rejects v3",
+			opts:              []Option{WithMinProtocolVersion(relay.ProtocolV3)},
+			clientSubprotos:   relayproto.SupportedProtocolVersions(),
+			wantOfferedHeader: "",
+		},
+		{
+			name:              "min v2 rejects v1",
+			opts:              []Option{WithMinProtocolVersion(relay.ProtocolV2)},
+			clientSubprotos:   []string{relay.ProtocolV1.WireString()},
+			wantOfferedHeader: "iroh-relay-v2",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := NewWithOptions(tt.opts...)
+			ts := httptest.NewServer(srv)
+			defer ts.Close()
+
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+
+			conn, resp, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+				Subprotocols: tt.clientSubprotos,
+			})
+			if conn != nil {
+				conn.CloseNow()
+			}
+			if err == nil {
+				t.Fatal("dial succeeded, want HTTP 426 rejection")
+			}
+			if resp == nil {
+				t.Fatalf("dial error = %v, want HTTP response", err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != http.StatusUpgradeRequired {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusUpgradeRequired)
+			}
+			if got := resp.Header.Get("Upgrade"); got != "websocket" {
+				t.Errorf("Upgrade header = %q, want %q", got, "websocket")
+			}
+			if got := resp.Header.Get("Sec-WebSocket-Protocol"); got != tt.wantOfferedHeader {
+				t.Errorf("Sec-WebSocket-Protocol = %q, want %q", got, tt.wantOfferedHeader)
+			}
+		})
+	}
+}
+
+func TestRelayServerRejectsNonBinaryFrameDuringAuth(t *testing.T) {
+	srv := New()
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	conn, _, err := websocket.Dial(ctx, dialWSURL(ts.URL), &websocket.DialOptions{
+		Subprotocols: relayproto.SupportedProtocolVersions(),
+	})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer conn.CloseNow()
+
+	// Read challenge.
+	if _, _, err := conn.Read(ctx); err != nil {
+		t.Fatalf("read challenge: %v", err)
+	}
+	// Send a text frame instead of a binary frame.
+	if err := conn.Write(ctx, websocket.MessageText, []byte("not binary")); err != nil {
+		t.Fatalf("write text frame: %v", err)
+	}
+	// Server must close the connection rather than accepting the client.
+	if _, _, err := conn.Read(ctx); err == nil {
+		t.Fatal("connection remained open after non-binary auth frame")
+	}
+	if got := srv.Snapshot()["clients_accepted"]; got != 0 {
+		t.Fatalf("clients_accepted = %d, want 0", got)
 	}
 }

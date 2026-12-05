@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,6 +26,7 @@ import (
 	"github.com/tmc/go-iroh/internal/relayproto"
 	"github.com/tmc/go-iroh/key"
 	"github.com/tmc/go-iroh/metrics"
+	"github.com/tmc/go-iroh/netaddr"
 	"github.com/tmc/go-iroh/relay"
 )
 
@@ -71,6 +73,8 @@ type Server struct {
 	maxQueuedBytes       int64
 	pendingAuth          chan struct{}
 	accessControl        func(ctx context.Context, id key.EndpointID) error
+	minProtocolVersion   relay.ProtocolVersion
+	relayURLs            atomic.Pointer[relayproto.RelayURLs]
 	metrics              relayMetrics
 }
 
@@ -95,6 +99,34 @@ func WithClientRate(bytesPerSecond int64) Option {
 // denies the connection with a ServerDeniesAuth frame.
 func WithAccessControl(fn func(ctx context.Context, id key.EndpointID) error) Option {
 	return func(s *Server) { s.accessControl = fn }
+}
+
+// WithRelayURLs configures the canonical relay URLs accepted for protocol v3
+// URL-bound handshake signatures. A server without configured relay URLs does
+// not offer protocol v3. If any URL lacks a valid canonical form for signature
+// binding, the option leaves the relay URLs unchanged; use [Server.SetRelayURLs]
+// to observe validation errors.
+func WithRelayURLs(urls ...netaddr.RelayURL) Option {
+	return func(s *Server) { _ = s.SetRelayURLs(urls...) }
+}
+
+// WithMinProtocolVersion sets the minimum relay protocol version the server
+// will accept (default [relay.ProtocolOldest]).
+func WithMinProtocolVersion(v relay.ProtocolVersion) Option {
+	return func(s *Server) { s.minProtocolVersion = v }
+}
+
+// SetRelayURLs replaces the server's configured relay URLs for protocol v3
+// handshake verification. It is safe for concurrent use. Setting non-empty
+// valid URLs enables offering protocol v3 on subsequent connections; setting
+// empty URLs disables protocol v3.
+func (s *Server) SetRelayURLs(urls ...netaddr.RelayURL) error {
+	r, err := relayproto.NewRelayURLs(urls...)
+	if err != nil {
+		return err
+	}
+	s.relayURLs.Store(r)
+	return nil
 }
 
 // HTTPAccessControl returns an access-control function suitable for
@@ -148,6 +180,7 @@ func NewWithOptions(opts ...Option) *Server {
 		clientRate:           defaultClientRate,
 		maxQueuedBytes:       defaultMaxQueuedBytes,
 		pendingAuth:          make(chan struct{}, defaultMaxPendingAuth),
+		minProtocolVersion:   relay.ProtocolOldest,
 	}
 	for _, o := range opts {
 		o(s)
@@ -245,8 +278,20 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	relayURLs := s.relayURLs.Load()
+	offeredVersions := s.offeredProtocolVersions(relayURLs)
+	offered := offeredWireStrings(offeredVersions)
+	if !clientOffersAny(r, offered) {
+		w.Header().Set("Upgrade", "websocket")
+		if len(offered) > 0 {
+			w.Header().Set("Sec-WebSocket-Protocol", strings.Join(offered, ", "))
+		}
+		w.WriteHeader(http.StatusUpgradeRequired)
+		return
+	}
+
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		Subprotocols: relayproto.SupportedProtocolVersions(),
+		Subprotocols: offered,
 	})
 	if err != nil {
 		return
@@ -269,7 +314,7 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 	}
 
 	authCtx, authCancel := context.WithTimeout(ctx, s.establishTimeout)
-	id, err := authenticate(authCtx, conn, r.TLS, r.Header.Get(relayproto.ClientAuthHeader))
+	id, err := authenticate(authCtx, conn, version, relayURLs, r.TLS, r.Header.Get(relayproto.ClientAuthHeader))
 	if err != nil {
 		authCancel()
 		return
@@ -340,9 +385,51 @@ func (s *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) offeredProtocolVersions(relayURLs *relayproto.RelayURLs) []relayproto.ProtocolVersion {
+	min := s.minProtocolVersion
+	if min < relay.ProtocolOldest {
+		min = relay.ProtocolOldest
+	}
+	hasURLs := relayURLs != nil && !relayURLs.IsEmpty()
+	all := relayproto.ProtocolVersionsAtLeast(min)
+	out := make([]relayproto.ProtocolVersion, 0, len(all))
+	for _, v := range all {
+		if v.BindsRelayURL() && !hasURLs {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+func offeredWireStrings(versions []relayproto.ProtocolVersion) []string {
+	if len(versions) == 0 {
+		return nil
+	}
+	out := make([]string, len(versions))
+	for i, v := range versions {
+		out[i] = v.WireString()
+	}
+	return out
+}
+
+func clientOffersAny(r *http.Request, offered []string) bool {
+	if len(offered) == 0 {
+		return false
+	}
+	for _, hdr := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for tok := range strings.SplitSeq(hdr, ",") {
+			if slices.Contains(offered, strings.TrimSpace(tok)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // authenticate verifies the client and returns its endpoint ID. It does not
 // confirm the handshake to the client; see confirmAuth.
-func authenticate(ctx context.Context, conn *websocket.Conn, state *tls.ConnectionState, clientAuthHeader string) (key.EndpointID, error) {
+func authenticate(ctx context.Context, conn *websocket.Conn, version relayproto.ProtocolVersion, relayURLs *relayproto.RelayURLs, state *tls.ConnectionState, clientAuthHeader string) (key.EndpointID, error) {
 	if clientAuthHeader != "" {
 		auth, err := relayproto.KeyMaterialClientAuthFromHeader(clientAuthHeader)
 		if err == nil && auth.Verify(state) == nil {
@@ -357,9 +444,12 @@ func authenticate(ctx context.Context, conn *websocket.Conn, state *tls.Connecti
 	if err := conn.Write(ctx, websocket.MessageBinary, challenge.AppendTo(nil)); err != nil {
 		return key.EndpointID{}, err
 	}
-	_, data, err := conn.Read(ctx)
+	msgType, data, err := conn.Read(ctx)
 	if err != nil {
 		return key.EndpointID{}, err
+	}
+	if msgType != websocket.MessageBinary {
+		return key.EndpointID{}, fmt.Errorf("%w: got %s", relayproto.ErrNonBinaryMessage, msgType)
 	}
 	frame, err := relayproto.ParseHandshakeFrame(data)
 	if err != nil {
@@ -370,9 +460,16 @@ func authenticate(ctx context.Context, conn *websocket.Conn, state *tls.Connecti
 		deny(ctx, conn, "expected client auth")
 		return key.EndpointID{}, errors.New("relayserver: expected client auth")
 	}
-	if err := auth.Verify(challenge); err != nil {
-		deny(ctx, conn, "bad auth")
-		return key.EndpointID{}, err
+	if version.BindsRelayURL() {
+		if err := relayURLs.Verify(*auth, challenge.Challenge); err != nil {
+			deny(ctx, conn, "signature invalid")
+			return key.EndpointID{}, err
+		}
+	} else {
+		if err := auth.Verify(challenge); err != nil {
+			deny(ctx, conn, "bad auth")
+			return key.EndpointID{}, err
+		}
 	}
 	return auth.PublicKey.EndpointID(), nil
 }
