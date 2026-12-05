@@ -175,6 +175,9 @@ func runRelay(goRelay, rustRelay, rustClient, version string) []runner.Cell {
 		"relay/websocket-upgrade",
 		"relay/ping-pong",
 		"relay/idle-timeout",
+		"relay/v3-go-client-rust-relay",
+		"relay/v3-rust-client-go-relay",
+		"relay/v3-min-version-reject",
 	}
 	if goRelay == "" || rustRelay == "" || rustClient == "" {
 		return setupCells(scenarios, version, "set the Go relay, pinned upstream iroh-relay, and pinned Rust driver binary paths")

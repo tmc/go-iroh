@@ -29,6 +29,13 @@
       "detail": "Measured at released upstream 1.5.0 and 1.6.0: Go encodes the same bytes as bao-tree 0.17.0 and decodes bao-tree's encoding for all 52 corpus ranges, including two spans in one block, the chunk at infinity, and a start past the end, which is iroh-blobs' size-proof request. go-iroh once proved whole 16 KiB chunk groups (for chunks 5..7 of a 100000-byte blob, 16584 bytes where bao-tree writes 2568); blobs.EncodeBlobChunks and DecodeBlobChunks now take bao-tree chunk ranges and descend inside a group as bao-tree does, and the provider serves through them. The byte-offset EncodeBlobRange keeps the whole-group form and is not an iroh-blobs wire format."
     },
     {
+      "surface": "Relay protocol v3",
+      "tier": "stable",
+      "upstream_version": "1.6 (1.6.0)",
+      "status": "verified-interop",
+      "detail": "Measured at released upstream 1.6.0 (94325909): Go clients requiring iroh-relay-v3 complete the URL-bound challenge handshake against Rust iroh-relay 1.6.0 configured with relay_urls and min_protocol_version=iroh-relay-v3, Rust 1.6.0 clients complete the v3 handshake against Go cmd/iroh-relay with -relay-url and -min-protocol-version=v3, and both servers reject v2-only upgrades with HTTP 426 Upgrade Required while Go v3-only clients refuse v2-only relays with ErrNoCommonProtocolVersion."
+    },
+    {
       "surface": "Non-canonical varints",
       "tier": "stable",
       "upstream_version": "1.6 (1.6.0)",

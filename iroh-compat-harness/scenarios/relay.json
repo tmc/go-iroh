@@ -41,6 +41,27 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "expected": {"1.2": "pass", "1.3": "pass", "1.4": "pass", "1.5": "pass", "1.6": "pass"}
+    },
+    {
+      "name": "relay/v3-go-client-rust-relay",
+      "description": "A Go client requiring iroh-relay-v3 completes the URL-bound challenge handshake against an upstream Rust relay configured with relay_urls and min_protocol_version=iroh-relay-v3, and exchanges ping and pong frames.",
+      "tier": "stable",
+      "counterpart": "upstream CLI",
+      "expected": {"1.2": "unsupported", "1.3": "unsupported", "1.4": "unsupported", "1.5": "unsupported", "1.6": "pass"}
+    },
+    {
+      "name": "relay/v3-rust-client-go-relay",
+      "description": "The Rust test driver completes the iroh-relay-v3 URL-bound challenge handshake against a Go relay running with -relay-url and -min-protocol-version=v3, and exchanges ping and pong frames.",
+      "tier": "stable",
+      "counterpart": "Rust test driver",
+      "expected": {"1.2": "unsupported", "1.3": "unsupported", "1.4": "unsupported", "1.5": "unsupported", "1.6": "pass"}
+    },
+    {
+      "name": "relay/v3-min-version-reject",
+      "description": "Go and upstream Rust relays configured with minimum protocol version v3 reject v2-only WebSocket upgrades with HTTP 426 Upgrade Required, and a Go v3-only client refuses to downgrade against a v2-only Rust relay.",
+      "tier": "stable",
+      "counterpart": "upstream CLI",
+      "expected": {"1.2": "pass", "1.3": "pass", "1.4": "pass", "1.5": "pass", "1.6": "pass"}
     }
   ]
 }
