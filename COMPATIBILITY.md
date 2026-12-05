@@ -160,6 +160,28 @@ See the [harness README](https://github.com/tmc/go-iroh/blob/compat-harness/iroh
 This hand-written appendix records API and wire changes the matrix cannot
 show. Report generation preserves it.
 
+### v0.5.2 (unreleased)
+
+- Added `iroh.WithPathFilter`, `iroh.PathFilter`, and `iroh.ErrPathRefused`
+  (backed by `internal/qng` `Config.RequirePathFilter` and `Conn.SetPathFilter`)
+  to filter dial targets, first paths after handshake authentication, and later
+  QUIC paths (multipath, NAT traversal probes, and migration). Refused first
+  paths fail with `ErrPathRefused`; refused later paths are dropped after
+  decryption without creating migration paths, and connections whose active path
+  idles out while refused packets arrive close with `NO_VIABLE_PATH`. This is a
+  local policy extension with no wire change.
+- `gossip` refreshes and advertises local endpoint addresses as postcard peer
+  data matching Rust `iroh-gossip`, learns bounded route hints from peer
+  introductions (`PeerDataEvent`) before dialing newly introduced peers (falling
+  back to endpoint-ID-only dials for discovery), closes underlying peer
+  connections when retiring peers, and emits neighbor join events before
+  introduced peer metadata.
+- Synced vendored `internal/fuzztape` (zero external dependencies) and expanded
+  deterministic/fault-injection fuzzing and regression coverage across
+  `internal/qng` (framer differential fuzzing and `MAX_STREAMS` duplicate-FIN),
+  `blobs` (`FSStore.GC` interleaving), `internal/gossipproto` (N-node
+  HyParView/PlumTree mesh), and `docs` (sync reconciliation fault injection).
+
 ### v0.5.0
 
 - Release numbering follows `v0.n.x` to track upstream Rust `iroh 1.n.*`
