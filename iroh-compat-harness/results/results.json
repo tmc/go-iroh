@@ -1,9 +1,9 @@
 {
   "schema": "go-iroh-parity/4",
-  "generated": "2026-12-05T05:46:55.001269Z",
+  "generated": "2026-12-05T06:12:24.510295Z",
   "go_iroh": {
     "version": "main",
-    "commit": "b25032d5f9cd58241e34e4fa60951948e251d221"
+    "commit": "c38a6aa17021ab96048b02737a78e4f1f758585c"
   },
   "pins": [
     {
@@ -29,11 +29,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -43,11 +43,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -57,11 +57,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -71,11 +71,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -85,11 +85,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -99,11 +99,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "evidence": {
         "accepted": 6,
         "lengths": [
@@ -124,11 +124,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86119,
+      "peer_pid": 96547,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 8,
+      "duration_ms": 10,
       "evidence": {
         "accepted": 6,
         "lengths": [
@@ -149,11 +149,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "evidence": {
         "mismatched": null,
         "names": [
@@ -173,11 +173,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86124,
+      "peer_pid": 96548,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 14,
+      "duration_ms": 10,
       "evidence": {
         "errors": {},
         "mismatched": null,
@@ -198,11 +198,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "evidence": {
         "decode_rejects": null,
         "encode_differs": null
@@ -216,11 +216,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86118,
+      "peer_pid": 96546,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 22,
+      "duration_ms": 19,
       "evidence": {
         "decode_rejects": null,
         "encode_differs": null
@@ -234,11 +234,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 86141,
+      "peer_pid": 96549,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "fail",
       "expected": "fail",
-      "duration_ms": 8,
+      "duration_ms": 9,
       "evidence": {
         "agreed": 3,
         "cases": [
@@ -308,12 +308,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-doctor@sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
-      "peer_pid": 86142,
-      "peer_digest": "sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
+      "peer": "iroh-doctor@sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
+      "peer_pid": 96550,
+      "peer_digest": "sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 659,
+      "duration_ms": 1581,
       "detail": "three doctor send/receive/echo streams completed"
     },
     {
@@ -322,12 +322,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-doctor@sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
-      "peer_pid": 86270,
-      "peer_digest": "sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
+      "peer": "iroh-doctor@sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
+      "peer_pid": 96654,
+      "peer_digest": "sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 4233,
+      "duration_ms": 4239,
       "detail": "three doctor send/receive/echo streams completed"
     },
     {
@@ -336,13 +336,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-doctor@sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
-      "peer_pid": 87300,
-      "peer_digest": "sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
+      "peer": "iroh-doctor@sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
+      "peer_pid": 97155,
+      "peer_digest": "sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 9402,
-      "detail": "dial rejected cleanly: iroh: connect to 197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61: context deadline exceeded"
+      "duration_ms": 9205,
+      "detail": "dial rejected cleanly: iroh: connect to 197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61: timeout: no recent network activity"
     },
     {
       "scenario": "handshake/wrong-endpoint-id",
@@ -350,12 +350,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-doctor@sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
-      "peer_pid": 88747,
-      "peer_digest": "sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
+      "peer": "iroh-doctor@sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
+      "peer_pid": 97819,
+      "peer_digest": "sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 4241,
+      "duration_ms": 3174,
       "detail": "dial rejected cleanly: iroh: connect to cecc1507dc1ddd7295951c290888f095adb9044d1b73d696e6df065d683bd4fc: CRYPTO_ERROR 0x12a (local): iroh: server identity mismatch: dialed cecc1507dc1ddd7295951c290888f095adb9044d1b73d696e6df065d683bd4fc, got 197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61"
     },
     {
@@ -364,13 +364,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-relay@sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
-      "peer_pid": 89277,
-      "peer_digest": "sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
+      "peer": "iroh-relay@sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "peer_pid": 97886,
+      "peer_digest": "sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 27,
-      "detail": "Go client negotiated relay protocol 2 and received the Rust pong"
+      "duration_ms": 29,
+      "detail": "Go client negotiated relay protocol and received the Rust pong"
     },
     {
       "scenario": "relay/rust-client-go-relay",
@@ -379,11 +379,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 89280,
+      "peer_pid": 97891,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 154,
+      "duration_ms": 256,
       "detail": "Rust test driver negotiated the upstream relay protocol and received a pong"
     },
     {
@@ -393,11 +393,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 89290,
+      "peer_pid": 97893,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 36,
+      "duration_ms": 46,
       "detail": "Rust test driver negotiated the upstream relay protocol and received a pong"
     },
     {
@@ -406,13 +406,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-relay@sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
-      "peer_pid": 89299,
-      "peer_digest": "sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
+      "peer": "iroh-relay@sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "peer_pid": 97894,
+      "peer_digest": "sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 25,
-      "detail": "Go client negotiated relay protocol 2 and received the Rust pong"
+      "duration_ms": 28,
+      "detail": "Go client negotiated relay protocol and received the Rust pong"
     },
     {
       "scenario": "relay/ping-pong",
@@ -420,13 +420,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-relay@sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
-      "peer_pid": 89306,
-      "peer_digest": "sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
+      "peer": "iroh-relay@sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "peer_pid": 97895,
+      "peer_digest": "sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 26,
-      "detail": "Go client negotiated relay protocol 2 and received the Rust pong"
+      "duration_ms": 28,
+      "detail": "Go client negotiated relay protocol and received the Rust pong"
     },
     {
       "scenario": "relay/idle-timeout",
@@ -434,13 +434,53 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-relay@sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
-      "peer_pid": 89333,
-      "peer_digest": "sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
+      "peer": "iroh-relay@sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "peer_pid": 97896,
+      "peer_digest": "sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 30027,
+      "duration_ms": 30028,
       "detail": "Rust relay closed an idle pre-WebSocket connection after 30.002s"
+    },
+    {
+      "scenario": "relay/v3-go-client-rust-relay",
+      "description": "A Go client requiring iroh-relay-v3 completes the URL-bound challenge handshake against an upstream Rust relay configured with relay_urls and min_protocol_version=iroh-relay-v3, and exchanges ping and pong frames.",
+      "tier": "stable",
+      "counterpart": "upstream CLI",
+      "iroh": "1.5",
+      "peer": "iroh-relay@sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "peer_digest": "sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "result": "unsupported",
+      "expected": "unsupported",
+      "duration_ms": 0,
+      "detail": "upstream iroh-relay 1.5 does not implement relay protocol v3"
+    },
+    {
+      "scenario": "relay/v3-rust-client-go-relay",
+      "description": "The Rust test driver completes the iroh-relay-v3 URL-bound challenge handshake against a Go relay running with -relay-url and -min-protocol-version=v3, and exchanges ping and pong frames.",
+      "tier": "stable",
+      "counterpart": "Rust test driver",
+      "iroh": "1.5",
+      "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
+      "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
+      "result": "unsupported",
+      "expected": "unsupported",
+      "duration_ms": 0,
+      "detail": "upstream iroh 1.5 client does not implement relay protocol v3"
+    },
+    {
+      "scenario": "relay/v3-min-version-reject",
+      "description": "Go and upstream Rust relays configured with minimum protocol version v3 reject v2-only WebSocket upgrades with HTTP 426 Upgrade Required, and a Go v3-only client refuses to downgrade against a v2-only Rust relay.",
+      "tier": "stable",
+      "counterpart": "upstream CLI",
+      "iroh": "1.5",
+      "peer": "iroh-relay@sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "peer_pid": 99374,
+      "peer_digest": "sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "result": "pass",
+      "expected": "pass",
+      "duration_ms": 69,
+      "detail": "Go v3-only relay rejected v2 upgrade with HTTP 426 and rejected Rust 1.5 client; Go v3-only client refused v2-only Rust relay"
     },
     {
       "scenario": "discovery/go-publish-rust-dns",
@@ -448,12 +488,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-dns-server@sha256:d195665a6b237ba26e23ecef25035a7fa1a88cc8e5f68f6b68c97254432db467",
-      "peer_pid": 95081,
-      "peer_digest": "sha256:d195665a6b237ba26e23ecef25035a7fa1a88cc8e5f68f6b68c97254432db467",
+      "peer": "iroh-dns-server@sha256:4a25a772c6da4680c4fbee9cb2d134308ddc627975f2470f2fe68bb3d7dc1128",
+      "peer_pid": 99381,
+      "peer_digest": "sha256:4a25a772c6da4680c4fbee9cb2d134308ddc627975f2470f2fe68bb3d7dc1128",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 344,
+      "duration_ms": 268,
       "detail": "upstream Rust DNS server stored and returned a Go-signed pkarr packet"
     },
     {
@@ -463,11 +503,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 95140,
+      "peer_pid": 99428,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 253,
+      "duration_ms": 175,
       "detail": "Go DNS server stored and returned a Rust-test-driver-signed pkarr packet"
     },
     {
@@ -476,12 +516,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-relay@sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
-      "peer_pid": 95143,
-      "peer_digest": "sha256:6d2c601f7114c52f865800831bdf35528740d14d0b2cb82e7740d716b56ec3ca",
+      "peer": "iroh-relay@sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
+      "peer_pid": 99434,
+      "peer_digest": "sha256:8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 86,
+      "duration_ms": 38,
       "detail": "Go and the Rust test driver both resolved and reached the same upstream relay URL"
     },
     {
@@ -490,12 +530,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.5",
-      "peer": "iroh-doctor@sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
-      "peer_pid": 95160,
-      "peer_digest": "sha256:ce5f21335fd14e0273ed96ee99b0c62d155732197404a675e2222a194033d8c1",
+      "peer": "iroh-doctor@sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
+      "peer_pid": 99441,
+      "peer_digest": "sha256:ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 7093,
+      "duration_ms": 1831,
       "evidence": {
         "compared_field_count": 9,
         "compared_fields": [
@@ -522,11 +562,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96169,
+      "peer_pid": 99506,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 69,
+      "duration_ms": 45,
       "detail": "Go and the Rust test driver exchanged QUIC datagrams in both directions"
     },
     {
@@ -536,11 +576,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96179,
+      "peer_pid": 99507,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 75,
+      "duration_ms": 45,
       "detail": "Rust peer observed Go application close code 42 and reason bye"
     },
     {
@@ -550,11 +590,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96189,
+      "peer_pid": 99509,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 94,
+      "duration_ms": 45,
       "detail": "Go and the Rust test driver both recorded the authenticated peer and direct address"
     },
     {
@@ -564,11 +604,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96201,
+      "peer_pid": 99514,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 286,
+      "duration_ms": 252,
       "detail": "Go resumed a Rust-issued TLS session and Rust accepted the second stream as 0-RTT"
     },
     {
@@ -578,11 +618,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96226,
+      "peer_pid": 99563,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 156,
+      "duration_ms": 134,
       "detail": "Go and upstream Rust gossip codecs exchanged framed broadcasts in both directions"
     },
     {
@@ -592,11 +632,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96252,
+      "peer_pid": 99589,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 181,
+      "duration_ms": 133,
       "detail": "iroh-blobs verified every blob the Go provider sent"
     },
     {
@@ -606,11 +646,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96252,
+      "peer_pid": 99589,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 181,
+      "duration_ms": 133,
       "detail": "iroh-blobs verified every blob the Go provider sent"
     },
     {
@@ -620,11 +660,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96285,
+      "peer_pid": 99601,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 593,
+      "duration_ms": 264,
       "evidence": {
         "directions": [
           "go-client-rust-server",
@@ -645,11 +685,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.5",
       "peer": "rust-driver@sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
-      "peer_pid": 96357,
+      "peer_pid": 99648,
       "peer_digest": "sha256:09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 394,
+      "duration_ms": 197,
       "evidence": {
         "directions": [
           "go-client-rust-server",
@@ -669,11 +709,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -683,11 +723,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -697,11 +737,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -711,11 +751,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -725,11 +765,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "detail": "fresh Rust output is byte-identical to the Go-verified corpus"
     },
     {
@@ -739,11 +779,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "evidence": {
         "accepted": 6,
         "lengths": [
@@ -764,11 +804,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8612,
+      "peer_pid": 91474,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 12,
+      "duration_ms": 7,
       "evidence": {
         "accepted": 6,
         "lengths": [
@@ -789,11 +829,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "evidence": {
         "mismatched": null,
         "names": [
@@ -813,11 +853,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8614,
+      "peer_pid": 91475,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 12,
+      "duration_ms": 7,
       "evidence": {
         "errors": {},
         "mismatched": null,
@@ -838,11 +878,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "evidence": {
         "decode_rejects": null,
         "encode_differs": null
@@ -856,11 +896,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8562,
+      "peer_pid": 91473,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 148,
+      "duration_ms": 23,
       "evidence": {
         "decode_rejects": null,
         "encode_differs": null
@@ -874,11 +914,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 8620,
+      "peer_pid": 91476,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "fail",
       "expected": "fail",
-      "duration_ms": 10,
+      "duration_ms": 7,
       "evidence": {
         "agreed": 3,
         "cases": [
@@ -948,12 +988,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-doctor@sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
-      "peer_pid": 8627,
-      "peer_digest": "sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
+      "peer": "iroh-doctor@sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
+      "peer_pid": 91477,
+      "peer_digest": "sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 1541,
+      "duration_ms": 550,
       "detail": "three doctor send/receive/echo streams completed"
     },
     {
@@ -962,12 +1002,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-doctor@sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
-      "peer_pid": 9281,
-      "peer_digest": "sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
+      "peer": "iroh-doctor@sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
+      "peer_pid": 91478,
+      "peer_digest": "sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 4181,
+      "duration_ms": 4172,
       "detail": "three doctor send/receive/echo streams completed"
     },
     {
@@ -976,13 +1016,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-doctor@sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
-      "peer_pid": 10926,
-      "peer_digest": "sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
+      "peer": "iroh-doctor@sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
+      "peer_pid": 91492,
+      "peer_digest": "sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 8194,
-      "detail": "dial rejected cleanly: iroh: connect to 197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61: timeout: no recent network activity"
+      "duration_ms": 8197,
+      "detail": "dial rejected cleanly: iroh: connect to 197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61: context deadline exceeded"
     },
     {
       "scenario": "handshake/wrong-endpoint-id",
@@ -990,12 +1030,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-doctor@sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
-      "peer_pid": 14156,
-      "peer_digest": "sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
+      "peer": "iroh-doctor@sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
+      "peer_pid": 91619,
+      "peer_digest": "sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 4251,
+      "duration_ms": 4234,
       "detail": "dial rejected cleanly: iroh: connect to cecc1507dc1ddd7295951c290888f095adb9044d1b73d696e6df065d683bd4fc: CRYPTO_ERROR 0x12a (local): iroh: server identity mismatch: dialed cecc1507dc1ddd7295951c290888f095adb9044d1b73d696e6df065d683bd4fc, got 197f6b23e16c8532c6abc838facd5ea789be0c76b2920334039bfa8b3d368d61"
     },
     {
@@ -1004,13 +1044,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-relay@sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
-      "peer_pid": 15420,
-      "peer_digest": "sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
+      "peer": "iroh-relay@sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "peer_pid": 91840,
+      "peer_digest": "sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 63,
-      "detail": "Go client negotiated relay protocol 2 and received the Rust pong"
+      "duration_ms": 26,
+      "detail": "Go client negotiated relay protocol and received the Rust pong"
     },
     {
       "scenario": "relay/rust-client-go-relay",
@@ -1019,11 +1059,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 15484,
+      "peer_pid": 91869,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 194,
+      "duration_ms": 311,
       "detail": "Rust test driver negotiated the upstream relay protocol and received a pong"
     },
     {
@@ -1033,11 +1073,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 15515,
+      "peer_pid": 91875,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 70,
+      "duration_ms": 32,
       "detail": "Rust test driver negotiated the upstream relay protocol and received a pong"
     },
     {
@@ -1046,13 +1086,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-relay@sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
-      "peer_pid": 15538,
-      "peer_digest": "sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
+      "peer": "iroh-relay@sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "peer_pid": 91877,
+      "peer_digest": "sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 46,
-      "detail": "Go client negotiated relay protocol 2 and received the Rust pong"
+      "duration_ms": 25,
+      "detail": "Go client negotiated relay protocol and received the Rust pong"
     },
     {
       "scenario": "relay/ping-pong",
@@ -1060,13 +1100,13 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-relay@sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
-      "peer_pid": 15550,
-      "peer_digest": "sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
+      "peer": "iroh-relay@sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "peer_pid": 91884,
+      "peer_digest": "sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 91,
-      "detail": "Go client negotiated relay protocol 2 and received the Rust pong"
+      "duration_ms": 25,
+      "detail": "Go client negotiated relay protocol and received the Rust pong"
     },
     {
       "scenario": "relay/idle-timeout",
@@ -1074,13 +1114,55 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-relay@sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
-      "peer_pid": 15563,
-      "peer_digest": "sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
+      "peer": "iroh-relay@sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "peer_pid": 91888,
+      "peer_digest": "sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 30036,
-      "detail": "Rust relay closed an idle pre-WebSocket connection after 30s"
+      "duration_ms": 30025,
+      "detail": "Rust relay closed an idle pre-WebSocket connection after 30.001s"
+    },
+    {
+      "scenario": "relay/v3-go-client-rust-relay",
+      "description": "A Go client requiring iroh-relay-v3 completes the URL-bound challenge handshake against an upstream Rust relay configured with relay_urls and min_protocol_version=iroh-relay-v3, and exchanges ping and pong frames.",
+      "tier": "stable",
+      "counterpart": "upstream CLI",
+      "iroh": "1.6",
+      "peer": "iroh-relay@sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "peer_pid": 94334,
+      "peer_digest": "sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "result": "pass",
+      "expected": "pass",
+      "duration_ms": 25,
+      "detail": "Go client negotiated iroh-relay-v3 URL-bound handshake with Rust relay and received pong"
+    },
+    {
+      "scenario": "relay/v3-rust-client-go-relay",
+      "description": "The Rust test driver completes the iroh-relay-v3 URL-bound challenge handshake against a Go relay running with -relay-url and -min-protocol-version=v3, and exchanges ping and pong frames.",
+      "tier": "stable",
+      "counterpart": "Rust test driver",
+      "iroh": "1.6",
+      "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
+      "peer_pid": 94336,
+      "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
+      "result": "pass",
+      "expected": "pass",
+      "duration_ms": 30,
+      "detail": "Rust test driver negotiated iroh-relay-v3 URL-bound handshake with Go relay and received pong"
+    },
+    {
+      "scenario": "relay/v3-min-version-reject",
+      "description": "Go and upstream Rust relays configured with minimum protocol version v3 reject v2-only WebSocket upgrades with HTTP 426 Upgrade Required, and a Go v3-only client refuses to downgrade against a v2-only Rust relay.",
+      "tier": "stable",
+      "counterpart": "upstream CLI",
+      "iroh": "1.6",
+      "peer": "iroh-relay@sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "peer_pid": 94339,
+      "peer_digest": "sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "result": "pass",
+      "expected": "pass",
+      "duration_ms": 70,
+      "detail": "Go and Rust v3-only relays both rejected v2 upgrades with HTTP 426, and Go v3-only client refused v2-only Rust relay with ErrNoCommonProtocolVersion"
     },
     {
       "scenario": "discovery/go-publish-rust-dns",
@@ -1088,12 +1170,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-dns-server@sha256:31ef9882137bc0b5ad7ffc95caf6b60bf3b6f03b91dfc35f52a346883d503484",
-      "peer_pid": 21223,
-      "peer_digest": "sha256:31ef9882137bc0b5ad7ffc95caf6b60bf3b6f03b91dfc35f52a346883d503484",
+      "peer": "iroh-dns-server@sha256:cf096f33d15eb4e7804eecc64201d74881db38b27b5bbcabd6bc6d27454b3ca1",
+      "peer_pid": 94340,
+      "peer_digest": "sha256:cf096f33d15eb4e7804eecc64201d74881db38b27b5bbcabd6bc6d27454b3ca1",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 348,
+      "duration_ms": 265,
       "detail": "upstream Rust DNS server stored and returned a Go-signed pkarr packet"
     },
     {
@@ -1103,11 +1185,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21232,
+      "peer_pid": 94348,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 197,
+      "duration_ms": 210,
       "detail": "Go DNS server stored and returned a Rust-test-driver-signed pkarr packet"
     },
     {
@@ -1116,12 +1198,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-relay@sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
-      "peer_pid": 21233,
-      "peer_digest": "sha256:63f39fb518ef3566a5ea719ad8de6e1ba8c5452ed7c607de8798fe7de777d0db",
+      "peer": "iroh-relay@sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
+      "peer_pid": 94349,
+      "peer_digest": "sha256:e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 44,
+      "duration_ms": 32,
       "detail": "Go and the Rust test driver both resolved and reached the same upstream relay URL"
     },
     {
@@ -1130,12 +1212,12 @@
       "tier": "stable",
       "counterpart": "upstream CLI",
       "iroh": "1.6",
-      "peer": "iroh-doctor@sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
-      "peer_pid": 21235,
-      "peer_digest": "sha256:56b0f11a13a9e057f6a75e6299bef5070ac064d36e72b7c8cdaf33a81febbb8d",
+      "peer": "iroh-doctor@sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
+      "peer_pid": 94351,
+      "peer_digest": "sha256:e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 5768,
+      "duration_ms": 3524,
       "evidence": {
         "compared_field_count": 9,
         "compared_fields": [
@@ -1162,11 +1244,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21333,
+      "peer_pid": 94412,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 67,
+      "duration_ms": 49,
       "detail": "Go and the Rust test driver exchanged QUIC datagrams in both directions"
     },
     {
@@ -1176,11 +1258,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21334,
+      "peer_pid": 94413,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 52,
+      "duration_ms": 43,
       "detail": "Rust peer observed Go application close code 42 and reason bye"
     },
     {
@@ -1190,11 +1272,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21335,
+      "peer_pid": 94415,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 53,
+      "duration_ms": 45,
       "detail": "Go and the Rust test driver both recorded the authenticated peer and direct address"
     },
     {
@@ -1204,11 +1286,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21336,
+      "peer_pid": 94416,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 264,
+      "duration_ms": 245,
       "detail": "Go resumed a Rust-issued TLS session and Rust accepted the second stream as 0-RTT"
     },
     {
@@ -1218,11 +1300,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21339,
+      "peer_pid": 94423,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 143,
+      "duration_ms": 128,
       "detail": "Go and upstream Rust gossip codecs exchanged framed broadcasts in both directions"
     },
     {
@@ -1232,11 +1314,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21341,
+      "peer_pid": 94427,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 141,
+      "duration_ms": 131,
       "detail": "iroh-blobs verified every blob the Go provider sent"
     },
     {
@@ -1246,11 +1328,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21341,
+      "peer_pid": 94427,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 141,
+      "duration_ms": 131,
       "detail": "iroh-blobs verified every blob the Go provider sent"
     },
     {
@@ -1260,11 +1342,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21348,
+      "peer_pid": 94432,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 275,
+      "duration_ms": 244,
       "evidence": {
         "directions": [
           "go-client-rust-server",
@@ -1285,11 +1367,11 @@
       "counterpart": "Rust test driver",
       "iroh": "1.6",
       "peer": "rust-driver@sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
-      "peer_pid": 21360,
+      "peer_pid": 94448,
       "peer_digest": "sha256:0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86",
       "result": "pass",
       "expected": "pass",
-      "duration_ms": 186,
+      "duration_ms": 178,
       "evidence": {
         "directions": [
           "go-client-rust-server",
@@ -1331,6 +1413,13 @@
       "upstream_version": "1.6 (1.6.0)",
       "status": "verified-interop",
       "detail": "Measured at released upstream 1.5.0 and 1.6.0: Go encodes the same bytes as bao-tree 0.17.0 and decodes bao-tree's encoding for all 52 corpus ranges, including two spans in one block, the chunk at infinity, and a start past the end, which is iroh-blobs' size-proof request. go-iroh once proved whole 16 KiB chunk groups (for chunks 5..7 of a 100000-byte blob, 16584 bytes where bao-tree writes 2568); blobs.EncodeBlobChunks and DecodeBlobChunks now take bao-tree chunk ranges and descend inside a group as bao-tree does, and the provider serves through them. The byte-offset EncodeBlobRange keeps the whole-group form and is not an iroh-blobs wire format."
+    },
+    {
+      "surface": "Relay protocol v3",
+      "tier": "stable",
+      "upstream_version": "1.6 (1.6.0)",
+      "status": "verified-interop",
+      "detail": "Measured at released upstream 1.6.0 (94325909): Go clients requiring iroh-relay-v3 complete the URL-bound challenge handshake against Rust iroh-relay 1.6.0 configured with relay_urls and min_protocol_version=iroh-relay-v3, Rust 1.6.0 clients complete the v3 handshake against Go cmd/iroh-relay with -relay-url and -min-protocol-version=v3, and both servers reject v2-only upgrades with HTTP 426 Upgrade Required while Go v3-only clients refuse v2-only relays with ErrNoCommonProtocolVersion."
     },
     {
       "surface": "Non-canonical varints",

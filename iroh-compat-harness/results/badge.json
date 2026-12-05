@@ -1,1 +1,1 @@
-{"color":"brightgreen","label":"Rust iroh interop","message":"34/35 scenarios pass; 1 expected difference on 1.5.0 and 1.6.0","schemaVersion":1}
+{"color":"brightgreen","label":"Rust iroh interop","message":"35/38 pass; 3 expected differences on 1.5.0, 37/38 pass; 1 expected difference on 1.6.0","schemaVersion":1}
