@@ -462,3 +462,30 @@ func TestDecodeChunkRangesSeqRejectsNonCanonical(t *testing.T) {
 		})
 	}
 }
+
+func TestChunkRangesSeqIsBlob(t *testing.T) {
+	tests := []struct {
+		name   string
+		first  uint64
+		second uint64
+		want   bool
+	}{
+		{name: "0_to_1", first: 0, second: 1, want: true},
+		{name: "0_to_0", first: 0, second: 0, want: false},
+		{name: "max_to_0_overflow", first: math.MaxUint64, second: 0, want: false},
+		{name: "max_to_max", first: math.MaxUint64, second: math.MaxUint64, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			seq := ChunkRangesSeq{
+				entries: []chunkRangesSeqEntry{
+					{offset: tt.first, ranges: RangeAll()},
+					{offset: tt.second, ranges: RangeEmpty()},
+				},
+			}
+			if got := seq.IsBlob(); got != tt.want {
+				t.Fatalf("IsBlob(%d, %d) = %v, want %v", tt.first, tt.second, got, tt.want)
+			}
+		})
+	}
+}

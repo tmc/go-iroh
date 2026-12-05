@@ -302,7 +302,8 @@ func (seq ChunkRangesSeq) IsBlob() bool {
 	if len(seq.entries) != 2 {
 		return false
 	}
-	return seq.entries[0].ranges.IsAll() && seq.entries[0].offset+1 == seq.entries[1].offset && seq.entries[1].ranges.IsEmpty()
+	next, ok := checkedAdd(seq.entries[0].offset, 1)
+	return ok && seq.entries[0].ranges.IsAll() && next == seq.entries[1].offset && seq.entries[1].ranges.IsEmpty()
 }
 
 // IsAll reports whether seq selects all chunks forever.
