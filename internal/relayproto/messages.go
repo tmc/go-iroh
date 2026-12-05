@@ -6,15 +6,18 @@ import (
 	"time"
 
 	"github.com/tmc/go-iroh/key"
+	"github.com/tmc/go-iroh/relay"
 )
 
 // ProtocolVersion is the negotiated relay protocol version for a connection.
-type ProtocolVersion int
+type ProtocolVersion = relay.ProtocolVersion
 
 // Relay protocol versions.
 const (
-	ProtocolV1 ProtocolVersion = 1
-	ProtocolV2 ProtocolVersion = 2
+	ProtocolV1     = relay.ProtocolV1
+	ProtocolV2     = relay.ProtocolV2
+	ProtocolV3     = relay.ProtocolV3
+	ProtocolOldest = relay.ProtocolOldest
 )
 
 // Wire identifiers for the relay protocol versions, sent in the
@@ -22,24 +25,31 @@ const (
 const (
 	protocolV1Wire = "iroh-relay-v1"
 	protocolV2Wire = "iroh-relay-v2"
+	protocolV3Wire = "iroh-relay-v3"
 )
+
+var allProtocolVersionsNewestFirst = []ProtocolVersion{
+	ProtocolV3,
+	ProtocolV2,
+	ProtocolV1,
+}
 
 // SupportedProtocolVersions returns the wire identifiers of all supported
 // protocol versions, newest first (the order offered to a relay server).
 func SupportedProtocolVersions() []string {
-	return []string{protocolV2Wire, protocolV1Wire}
+	return []string{protocolV3Wire, protocolV2Wire, protocolV1Wire}
 }
 
-// WireString returns the wire identifier for v.
-func (v ProtocolVersion) WireString() string {
-	switch v {
-	case ProtocolV1:
-		return protocolV1Wire
-	case ProtocolV2:
-		return protocolV2Wire
-	default:
-		return ""
+// ProtocolVersionsAtLeast returns all supported protocol versions greater than
+// or equal to min, ordered newest first.
+func ProtocolVersionsAtLeast(min ProtocolVersion) []ProtocolVersion {
+	var out []ProtocolVersion
+	for _, v := range allProtocolVersionsNewestFirst {
+		if v >= min {
+			out = append(out, v)
+		}
 	}
+	return out
 }
 
 // ParseProtocolVersion parses a protocol version from its wire identifier.
@@ -49,6 +59,8 @@ func ParseProtocolVersion(s string) (ProtocolVersion, bool) {
 		return ProtocolV1, true
 	case protocolV2Wire:
 		return ProtocolV2, true
+	case protocolV3Wire:
+		return ProtocolV3, true
 	default:
 		return 0, false
 	}

@@ -6,15 +6,21 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/tmc/go-iroh/internal/postcard"
 	"github.com/tmc/go-iroh/key"
+	"github.com/tmc/go-iroh/netaddr"
 	"lukechampine.com/blake3"
 )
 
-// domainSepChallenge is the blake3 derive-key context for the challenge
+// domainSepChallenge is the blake3 derive-key context for the v1/v2 challenge
 // signature, matching iroh-relay/src/protos/handshake.rs.
 const domainSepChallenge = "iroh-relay handshake v1 challenge signature"
+
+// domainSepChallengeV3 is the blake3 derive-key context for the v3 challenge
+// signature bound to a canonical relay URL.
+const domainSepChallengeV3 = "iroh-relay handshake v3 challenge signature"
 
 // ClientAuthHeader is the HTTP header carrying TLS key-material relay auth.
 const ClientAuthHeader = "x-iroh-relay-client-auth-v1"
@@ -29,6 +35,7 @@ var (
 	ErrUnexpectedFrameTag = errors.New("relayproto: unexpected handshake frame type")
 	ErrNoKeyingMaterial   = errors.New("relayproto: no TLS keying material")
 	ErrKeyMaterialSuffix  = errors.New("relayproto: TLS keying material suffix mismatch")
+	ErrInvalidRelayURL    = errors.New("relayproto: invalid relay URL for signature binding")
 )
 
 // ServerChallenge is the challenge a relay sends a client to sign for endpoint
@@ -84,6 +91,99 @@ func (a ClientAuth) Verify(challenge ServerChallenge) error {
 		return fmt.Errorf("%w: %v", ErrSignatureInvalid, err)
 	}
 	return nil
+}
+
+func challengeMessageV3(challenge [16]byte, canonicalURL string) [32]byte {
+	material := make([]byte, len(challenge)+len(canonicalURL))
+	copy(material, challenge[:])
+	copy(material[len(challenge):], canonicalURL)
+	var out [32]byte
+	blake3.DeriveKey(out[:], domainSepChallengeV3, material)
+	return out
+}
+
+// NewClientAuthBound builds a protocol v3 ClientAuth binding challenge to
+// canonicalURL (as produced by [netaddr.RelayURL.SignatureCanonical]).
+func NewClientAuthBound(sk key.SecretKey, challenge [16]byte, canonicalURL string) ClientAuth {
+	msg := challengeMessageV3(challenge, canonicalURL)
+	return ClientAuth{
+		PublicKey: sk.Public(),
+		Signature: sk.Sign(msg[:]),
+	}
+}
+
+// VerifyBound checks a protocol v3 ClientAuth against challenge and
+// canonicalURL.
+func (a ClientAuth) VerifyBound(challenge [16]byte, canonicalURL string) error {
+	msg := challengeMessageV3(challenge, canonicalURL)
+	if err := a.PublicKey.Verify(msg[:], a.Signature); err != nil {
+		return fmt.Errorf("%w: %v", ErrSignatureInvalid, err)
+	}
+	return nil
+}
+
+// RelayURLs is a deduplicated set of canonical relay URLs used by a server to
+// verify protocol v3 bound handshake signatures.
+type RelayURLs struct {
+	canonical []string
+}
+
+// NewRelayURLs canonicalizes and deduplicates urls. It returns an error
+// wrapping [ErrInvalidRelayURL] if any URL does not have a valid canonical form
+// (see [netaddr.RelayURL.SignatureCanonical]).
+func NewRelayURLs(urls ...netaddr.RelayURL) (*RelayURLs, error) {
+	seen := make(map[string]struct{}, len(urls))
+	canonical := make([]string, 0, len(urls))
+	for _, u := range urls {
+		c, ok := u.SignatureCanonical()
+		if !ok {
+			return nil, fmt.Errorf("%w: %q", ErrInvalidRelayURL, u.String())
+		}
+		if _, dup := seen[c]; dup {
+			continue
+		}
+		seen[c] = struct{}{}
+		canonical = append(canonical, c)
+	}
+	return &RelayURLs{canonical: canonical}, nil
+}
+
+// Len returns the number of unique canonical relay URLs in r.
+func (r *RelayURLs) Len() int {
+	if r == nil {
+		return 0
+	}
+	return len(r.canonical)
+}
+
+// IsEmpty reports whether r contains no canonical relay URLs.
+func (r *RelayURLs) IsEmpty() bool {
+	return r.Len() == 0
+}
+
+// Canonical returns a copy of the canonical relay URL strings in r.
+func (r *RelayURLs) Canonical() []string {
+	if r == nil || len(r.canonical) == 0 {
+		return nil
+	}
+	return slices.Clone(r.canonical)
+}
+
+// Verify checks whether auth is a valid protocol v3 signature for challenge
+// bound to any canonical URL in r.
+func (r *RelayURLs) Verify(auth ClientAuth, challenge [16]byte) error {
+	if r == nil || len(r.canonical) == 0 {
+		return ErrSignatureInvalid
+	}
+	var lastErr error
+	for _, c := range r.canonical {
+		if err := auth.VerifyBound(challenge, c); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+	}
+	return lastErr
 }
 
 // NewKeyMaterialClientAuth builds a client auth header value from exported TLS

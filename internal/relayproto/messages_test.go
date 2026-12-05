@@ -2,6 +2,7 @@ package relayproto
 
 import (
 	"encoding/hex"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -281,5 +282,63 @@ func TestParseClientToRelayFullFrameLengthLimit(t *testing.T) {
 	buf[0] = byte(FrameClientToRelayDatagram)
 	if _, err := ParseClientToRelayMsg(buf); err == nil {
 		t.Fatal("ParseClientToRelayMsg accepted frame exceeding MaxPacketSize")
+	}
+}
+
+func TestProtocolVersions(t *testing.T) {
+	wantSupported := []string{"iroh-relay-v3", "iroh-relay-v2", "iroh-relay-v1"}
+	if got := SupportedProtocolVersions(); !slices.Equal(got, wantSupported) {
+		t.Errorf("SupportedProtocolVersions() = %v, want %v", got, wantSupported)
+	}
+
+	parseTests := []struct {
+		in   string
+		want ProtocolVersion
+		ok   bool
+	}{
+		{"iroh-relay-v1", ProtocolV1, true},
+		{"iroh-relay-v2", ProtocolV2, true},
+		{"iroh-relay-v3", ProtocolV3, true},
+		{"iroh-relay-v4", 0, false},
+		{"", 0, false},
+	}
+	for _, tt := range parseTests {
+		got, ok := ParseProtocolVersion(tt.in)
+		if ok != tt.ok || got != tt.want {
+			t.Errorf("ParseProtocolVersion(%q) = (%v, %v), want (%v, %v)", tt.in, got, ok, tt.want, tt.ok)
+		}
+	}
+
+	atLeastTests := []struct {
+		min  ProtocolVersion
+		want []ProtocolVersion
+	}{
+		{ProtocolOldest, []ProtocolVersion{ProtocolV3, ProtocolV2, ProtocolV1}},
+		{ProtocolV1, []ProtocolVersion{ProtocolV3, ProtocolV2, ProtocolV1}},
+		{ProtocolV2, []ProtocolVersion{ProtocolV3, ProtocolV2}},
+		{ProtocolV3, []ProtocolVersion{ProtocolV3}},
+		{ProtocolVersion(4), nil},
+	}
+	for _, tt := range atLeastTests {
+		got := ProtocolVersionsAtLeast(tt.min)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("ProtocolVersionsAtLeast(%v) = %v, want %v", tt.min, got, tt.want)
+		}
+	}
+
+	if ProtocolV1.BindsRelayURL() || ProtocolV2.BindsRelayURL() || !ProtocolV3.BindsRelayURL() {
+		t.Errorf("unexpected BindsRelayURL values: v1=%v v2=%v v3=%v",
+			ProtocolV1.BindsRelayURL(), ProtocolV2.BindsRelayURL(), ProtocolV3.BindsRelayURL())
+	}
+
+	// ProtocolV3 rejects deprecated FrameHealth and accepts FrameStatus.
+	healthEncoded := (RelayToClientMsg{Type: FrameHealth, Health: "ok"}).AppendTo(nil)
+	if _, err := ParseRelayToClientMsg(healthEncoded, ProtocolV3); err != ErrFrameNotAllowedInVersion {
+		t.Errorf("FrameHealth in v3: err = %v, want ErrFrameNotAllowedInVersion", err)
+	}
+	statusEncoded := (RelayToClientMsg{Type: FrameStatus, Status: StatusHealthy}).AppendTo(nil)
+	gotStatus, err := ParseRelayToClientMsg(statusEncoded, ProtocolV3)
+	if err != nil || gotStatus.Status != StatusHealthy {
+		t.Errorf("FrameStatus in v3: got (%+v, %v), want StatusHealthy", gotStatus, err)
 	}
 }

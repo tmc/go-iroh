@@ -21,6 +21,48 @@ import (
 // DefaultQUICPort is the default port for relay QUIC address discovery.
 const DefaultQUICPort = 7842
 
+// ProtocolVersion is the negotiated relay WebSocket protocol version for a
+// connection.
+type ProtocolVersion int
+
+// Relay protocol versions, ordered from oldest to newest.
+const (
+	ProtocolV1     ProtocolVersion = 1
+	ProtocolV2     ProtocolVersion = 2
+	ProtocolV3     ProtocolVersion = 3
+	ProtocolOldest                 = ProtocolV1
+)
+
+// WireString returns the Sec-WebSocket-Protocol wire identifier for v, or ""
+// if v is not a known protocol version.
+func (v ProtocolVersion) WireString() string {
+	switch v {
+	case ProtocolV1:
+		return "iroh-relay-v1"
+	case ProtocolV2:
+		return "iroh-relay-v2"
+	case ProtocolV3:
+		return "iroh-relay-v3"
+	default:
+		return ""
+	}
+}
+
+// String returns the wire identifier for v, or a fallback representation for
+// unknown values.
+func (v ProtocolVersion) String() string {
+	if s := v.WireString(); s != "" {
+		return s
+	}
+	return fmt.Sprintf("ProtocolVersion(%d)", v)
+}
+
+// BindsRelayURL reports whether v binds the handshake challenge signature to
+// the relay's canonical URL (true for [ProtocolV3] and later).
+func (v ProtocolVersion) BindsRelayURL() bool {
+	return v >= ProtocolV3
+}
+
 // Relative paths joined onto a relay URL, preserving any path prefix on the
 // relay URL (e.g. "https://example.com/prefix/" -> ".../prefix/relay").
 const (

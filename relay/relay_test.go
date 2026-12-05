@@ -72,3 +72,35 @@ func TestDefaultMapHasN0Relays(t *testing.T) {
 		t.Errorf("default map missing NA-east relay; got %v", urls)
 	}
 }
+
+func TestProtocolVersion(t *testing.T) {
+	if ProtocolOldest != ProtocolV1 {
+		t.Errorf("ProtocolOldest = %v, want %v", ProtocolOldest, ProtocolV1)
+	}
+	if !(ProtocolV1 < ProtocolV2 && ProtocolV2 < ProtocolV3) {
+		t.Errorf("expected ProtocolV1 < ProtocolV2 < ProtocolV3")
+	}
+
+	tests := []struct {
+		v        ProtocolVersion
+		wire     string
+		str      string
+		bindsURL bool
+	}{
+		{ProtocolV1, "iroh-relay-v1", "iroh-relay-v1", false},
+		{ProtocolV2, "iroh-relay-v2", "iroh-relay-v2", false},
+		{ProtocolV3, "iroh-relay-v3", "iroh-relay-v3", true},
+		{ProtocolVersion(0), "", "ProtocolVersion(0)", false},
+	}
+	for _, tt := range tests {
+		if got := tt.v.WireString(); got != tt.wire {
+			t.Errorf("(%v).WireString() = %q, want %q", tt.v, got, tt.wire)
+		}
+		if got := tt.v.String(); got != tt.str {
+			t.Errorf("(%v).String() = %q, want %q", tt.v, got, tt.str)
+		}
+		if got := tt.v.BindsRelayURL(); got != tt.bindsURL {
+			t.Errorf("(%v).BindsRelayURL() = %v, want %v", tt.v, got, tt.bindsURL)
+		}
+	}
+}
