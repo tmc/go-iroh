@@ -11,10 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/tmc/go-iroh/internal/relayclient"
 	"github.com/tmc/go-iroh/internal/relayproto"
 	"github.com/tmc/go-iroh/key"
 	"github.com/tmc/go-iroh/netaddr"
+	"github.com/tmc/go-iroh/relay"
+	"github.com/tmc/go-iroh/relayserver"
 )
 
 // TestServeRelaysAndHealth stands up the command's server on a real listener,
@@ -152,5 +155,149 @@ func TestHTTPServerTimeouts(t *testing.T) {
 	}
 	if srv.IdleTimeout != httpIdleTimeout {
 		t.Fatalf("IdleTimeout = %v, want %v", srv.IdleTimeout, httpIdleTimeout)
+	}
+}
+
+func TestRunRelayURLAndMinProtocolValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{
+			name:    "v3 without relay-url fails fast",
+			args:    []string{"-addr=127.0.0.1:0", "-min-protocol-version=v3"},
+			wantErr: "requires at least one -relay-url",
+		},
+		{
+			name:    "unknown min-protocol-version",
+			args:    []string{"-addr=127.0.0.1:0", "-min-protocol-version=v99"},
+			wantErr: "invalid -min-protocol-version",
+		},
+		{
+			name:    "unparseable relay-url",
+			args:    []string{"-addr=127.0.0.1:0", "-relay-url=://bad"},
+			wantErr: "invalid -relay-url",
+		},
+		{
+			name:    "empty relay-url",
+			args:    []string{"-addr=127.0.0.1:0", "-relay-url="},
+			wantErr: "empty relay URL",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			err := run(tt.args, &buf)
+			if err == nil {
+				t.Fatalf("run(%v) = nil, want error containing %q", tt.args, tt.wantErr)
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("run(%v) error = %q, want substring %q", tt.args, err.Error(), tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestRelayURLListFlag(t *testing.T) {
+	var f relayURLListFlag
+	if err := f.Set("https://a.example.com, https://b.example.com"); err != nil {
+		t.Fatalf("Set comma list: %v", err)
+	}
+	if err := f.Set("https://c.example.com"); err != nil {
+		t.Fatalf("Set repeated: %v", err)
+	}
+	want := []string{"https://a.example.com", "https://b.example.com", "https://c.example.com"}
+	if len(f) != len(want) {
+		t.Fatalf("got %v, want %v", f, want)
+	}
+	for i := range want {
+		if f[i] != want[i] {
+			t.Errorf("f[%d] = %q, want %q", i, f[i], want[i])
+		}
+	}
+}
+
+func TestServeWithV3Options(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "http://" + ln.Addr().String()
+	u, err := netaddr.ParseRelayURL(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canon, ok := u.SignatureCanonical()
+	if !ok {
+		t.Fatal("relay URL has no canonical form")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	logger := log.New(io.Discard, "", 0)
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(ctx, ln, logger, time.Second,
+			relayserver.WithMinProtocolVersion(relay.ProtocolV3),
+			relayserver.WithRelayURLs(u),
+		)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	wsURL := "ws://" + ln.Addr().String() + "/relay"
+	dialCtx, dialCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer dialCancel()
+
+	// v1 client is rejected with HTTP 426.
+	if c, resp, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{
+		Subprotocols: []string{relay.ProtocolV1.WireString()},
+	}); err == nil {
+		c.CloseNow()
+		t.Fatal("v1 client succeeded against v3-only server")
+	} else if resp == nil || resp.StatusCode != http.StatusUpgradeRequired {
+		t.Fatalf("v1 client resp = %v (err=%v), want 426", resp, err)
+	} else {
+		resp.Body.Close()
+	}
+
+	// v3 client completes URL-bound handshake.
+	conn, _, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{
+		Subprotocols: relayproto.SupportedProtocolVersions(),
+	})
+	if err != nil {
+		t.Fatalf("v3 dial: %v", err)
+	}
+	defer conn.CloseNow()
+	if got := conn.Subprotocol(); got != relay.ProtocolV3.WireString() {
+		t.Fatalf("subprotocol = %q, want %q", got, relay.ProtocolV3.WireString())
+	}
+	_, data, err := conn.Read(dialCtx)
+	if err != nil {
+		t.Fatalf("read challenge: %v", err)
+	}
+	frame, err := relayproto.ParseHandshakeFrame(data)
+	if err != nil {
+		t.Fatalf("parse challenge: %v", err)
+	}
+	challenge := frame.(*relayproto.ServerChallenge)
+	sk, _ := key.GenerateSecretKey()
+	auth := relayproto.NewClientAuthBound(sk, challenge.Challenge, canon)
+	if err := conn.Write(dialCtx, websocket.MessageBinary, auth.AppendTo(nil)); err != nil {
+		t.Fatalf("write auth: %v", err)
+	}
+	_, respData, err := conn.Read(dialCtx)
+	if err != nil {
+		t.Fatalf("read confirm: %v", err)
+	}
+	respFrame, err := relayproto.ParseHandshakeFrame(respData)
+	if err != nil {
+		t.Fatalf("parse confirm: %v", err)
+	}
+	if _, ok := respFrame.(*relayproto.ServerConfirmsAuth); !ok {
+		t.Fatalf("resp = %T (%+v), want *ServerConfirmsAuth", respFrame, respFrame)
 	}
 }
