@@ -347,3 +347,141 @@ func TestQADIPv6LiteralRelayURL(t *testing.T) {
 		t.Fatalf("observed addr = %v, want valid IPv6 address", rep.addr)
 	}
 }
+
+// TestQADClientRefusesStreamsAndDatagrams verifies that QAD client connections
+// refuse all incoming bidirectional streams, incoming unidirectional streams,
+// and datagrams (upstream n0-computer/iroh commit f54de0e6), while observed-
+// address discovery continues to succeed.
+func TestQADClientRefusesStreamsAndDatagrams(t *testing.T) {
+	cfg := defaultQADConfig()
+	if cfg.MaxIncomingStreams >= 0 {
+		t.Fatalf("defaultQADConfig().MaxIncomingStreams = %d, want < 0 (refuse all bidi streams)", cfg.MaxIncomingStreams)
+	}
+	if cfg.MaxIncomingUniStreams >= 0 {
+		t.Fatalf("defaultQADConfig().MaxIncomingUniStreams = %d, want < 0 (refuse all uni streams)", cfg.MaxIncomingUniStreams)
+	}
+	if cfg.EnableDatagrams {
+		t.Fatal("defaultQADConfig().EnableDatagrams = true, want false")
+	}
+
+	tests := []struct {
+		name    string
+		quicCfg *quic.Config
+	}{
+		{
+			name:    "default",
+			quicCfg: nil,
+		},
+		{
+			name: "override_cannot_reenable",
+			quicCfg: &quic.Config{
+				ReceiveObservedAddressReports: true,
+				KeepAlivePeriod:               100 * time.Millisecond,
+				MaxIdleTimeout:                qadMaxIdle,
+				MaxIncomingStreams:            10,
+				MaxIncomingUniStreams:         10,
+				EnableDatagrams:               true,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			serverCert := selfSignedCert(t)
+			serverTLS := &tls.Config{
+				Certificates:           []tls.Certificate{serverCert},
+				SessionTicketsDisabled: true,
+				MinVersion:             tls.VersionTLS13,
+				NextProtos:             []string{alpnQAD},
+			}
+
+			udpConn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 0})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer udpConn.Close()
+
+			ln, err := quic.Listen(udpConn, serverTLS, &quic.Config{
+				SendObservedAddressReports: true,
+				EnableDatagrams:            true,
+				KeepAlivePeriod:            100 * time.Millisecond,
+				MaxIdleTimeout:             qadMaxIdle,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ln.Close()
+
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+
+			serverConnCh := make(chan *quic.Conn, 1)
+			acceptErrCh := make(chan error, 1)
+			go func() {
+				conn, err := ln.Accept(ctx)
+				if err != nil {
+					acceptErrCh <- err
+					return
+				}
+				serverConnCh <- conn
+			}()
+
+			serverAddr := netip.MustParseAddrPort(udpConn.LocalAddr().String())
+			qad, err := newQADClient(serverAddr, "relay.iroh.invalid",
+				&tls.Config{InsecureSkipVerify: true},
+				tt.quicCfg)
+			if err != nil {
+				t.Fatalf("newQADClient: %v", err)
+			}
+			defer qad.close(qadCloseCode, qadCloseReason)
+
+			var serverConn *quic.Conn
+			select {
+			case serverConn = <-serverConnCh:
+			case err := <-acceptErrCh:
+				t.Fatalf("server Accept: %v", err)
+			case <-ctx.Done():
+				t.Fatal("timed out waiting for server Accept")
+			}
+
+			// Observed-address discovery must still succeed.
+			got, err := qad.observedAddr(ctx)
+			if err != nil {
+				t.Fatalf("observedAddr: %v", err)
+			}
+			if !got.Addr().Is4() || got.Port() == 0 {
+				t.Fatalf("observedAddr = %v, want valid IPv4 with non-zero port", got)
+			}
+
+			// Server must not be able to open a bidirectional stream.
+			if stream, err := serverConn.OpenStream(); err == nil {
+				stream.Close()
+				t.Error("server OpenStream succeeded, want StreamLimitReachedError")
+			} else {
+				var limitErr *quic.StreamLimitReachedError
+				if !errors.As(err, &limitErr) {
+					t.Errorf("server OpenStream err = %T (%v), want *quic.StreamLimitReachedError", err, err)
+				}
+			}
+
+			// Server must not be able to open a unidirectional stream.
+			if stream, err := serverConn.OpenUniStream(); err == nil {
+				stream.Close()
+				t.Error("server OpenUniStream succeeded, want StreamLimitReachedError")
+			} else {
+				var limitErr *quic.StreamLimitReachedError
+				if !errors.As(err, &limitErr) {
+					t.Errorf("server OpenUniStream err = %T (%v), want *quic.StreamLimitReachedError", err, err)
+				}
+			}
+
+			// Server must not be able to send datagrams to the QAD client.
+			if serverConn.ConnectionState().SupportsDatagrams.Remote {
+				t.Error("server sees SupportsDatagrams.Remote = true, want false")
+			}
+			if err := serverConn.SendDatagram([]byte("unexpected")); err == nil {
+				t.Error("server SendDatagram succeeded, want error")
+			}
+		})
+	}
+}

@@ -39,7 +39,8 @@ type qadConn struct {
 // verification policy (a relay presents a standard WebPKI certificate, so QAD
 // uses ordinary chain verification); tests pass a config with
 // InsecureSkipVerify to trust a self-signed relay. quicCfg, if non-nil,
-// overrides the QAD transport defaults (keep-alive, idle timeout).
+// overrides the QAD transport defaults (keep-alive, idle timeout), while still
+// refusing all incoming streams and datagrams.
 //
 // It returns once the QUIC handshake completes. The caller must close the
 // returned connection with [qadConn.close].
@@ -56,10 +57,7 @@ func newQADClient(dialAddr netip.AddrPort, host string, baseTLS *tls.Config, qui
 	}
 	tr := &quic.Transport{Conn: udpConn}
 
-	cfg := quicCfg
-	if cfg == nil {
-		cfg = defaultQADConfig()
-	}
+	cfg := qadQUICConfig(quicCfg)
 
 	ctx, cancel := context.WithTimeout(context.Background(), probesTimeout)
 	defer cancel()
@@ -94,18 +92,39 @@ func qadTLSConfig(host string, base *tls.Config) *tls.Config {
 	return cfg
 }
 
+// qadQUICConfig builds the QUIC transport config for a QAD client connection
+// from base, or from [defaultQADConfig] if base is nil. In all cases incoming
+// bidirectional streams, incoming unidirectional streams, and datagrams are
+// refused so a QAD relay cannot open streams or send datagrams to the client.
+func qadQUICConfig(base *quic.Config) *quic.Config {
+	if base == nil {
+		return defaultQADConfig()
+	}
+	cfg := base.Clone()
+	cfg.MaxIncomingStreams = -1
+	cfg.MaxIncomingUniStreams = -1
+	cfg.EnableDatagrams = false
+	return cfg
+}
+
 // defaultQADConfig returns the QAD transport configuration matching
-// iroh-relay/src/quic.rs:286-301.
+// iroh-relay/src/quic.rs:286-301 (and n0-computer/iroh commit f54de0e6).
 //
 // ReceiveObservedAddressReports advertises the address-discovery role
 // (receive-only) so a QAD relay reports our reflexive address, mirroring
-// transport.receive_observed_address_reports(true) (quic.rs:294). Initial RTT,
-// keep-alive, and idle timeout are set as in Rust.
+// transport.receive_observed_address_reports(true) (quic.rs:294). Incoming
+// bidirectional streams, incoming unidirectional streams, and datagrams are
+// disabled: QAD only uses transport-level OBSERVED_ADDRESS frames, so a relay
+// cannot open streams or send datagrams to the client. Initial RTT, keep-alive,
+// and idle timeout are set as in Rust.
 func defaultQADConfig() *quic.Config {
 	return &quic.Config{
 		InitialRTT:                    qadInitialRTT,
 		KeepAlivePeriod:               qadKeepAlive,
 		MaxIdleTimeout:                qadMaxIdle,
+		MaxIncomingStreams:            -1,
+		MaxIncomingUniStreams:         -1,
+		EnableDatagrams:               false,
 		ReceiveObservedAddressReports: true,
 	}
 }
