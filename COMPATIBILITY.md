@@ -160,6 +160,13 @@ See the [harness README](https://github.com/tmc/go-iroh/blob/compat-harness/iroh
 This hand-written appendix records API and wire changes the matrix cannot
 show. Report generation preserves it.
 
+### v0.5.3
+
+- `gossip` now closes open topic streams and briefly drains in-flight frames
+  before tearing down a retired peer's QUIC connection, so a broadcast sent
+  immediately before `Topic.Close()` is delivered rather than dropped by
+  `CONNECTION_CLOSE`.
+
 ### v0.5.2
 
 - Added `iroh.WithPathFilter`, `iroh.PathFilter`, and `iroh.ErrPathRefused`
