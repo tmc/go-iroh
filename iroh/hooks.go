@@ -47,6 +47,9 @@ type EndpointHooks interface {
 	// completes after the connection is already in use, so AfterHandshake runs
 	// on a separate goroutine with a background context: a hook that touches
 	// shared state must be safe for concurrent use.
+	//
+	// NAT traversal may start before AfterHandshake runs, so direct path
+	// probing can begin before a rejecting hook closes the connection.
 	AfterHandshake(ctx context.Context, conn *Conn) error
 }
 

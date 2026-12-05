@@ -124,7 +124,8 @@ type config struct {
 	bindOpts         BindOpts
 	haveBindAddr     bool
 	disableIP        bool
-	relayMode        relay.Mode
+	relayMode               relay.Mode
+	minRelayProtocolVersion relay.ProtocolVersion
 	lookup           *AddressLookupServices
 	disableNetReport    bool
 	netReport           netReportRunner
@@ -362,6 +363,20 @@ func WithDNSResolver(r *dns.Resolver) Option {
 func WithRelayMode(mode relay.Mode) Option {
 	return func(c *config) error {
 		c.relayMode = mode
+		return nil
+	}
+}
+
+// RelayProtocolVersion identifies a version of the iroh relay WebSocket
+// protocol.
+type RelayProtocolVersion = relay.ProtocolVersion
+
+// WithMinRelayProtocolVersion sets the minimum relay protocol version the
+// endpoint will offer and accept when connecting to relay servers. The zero
+// value accepts all supported versions ([relay.ProtocolOldest]).
+func WithMinRelayProtocolVersion(v RelayProtocolVersion) Option {
+	return func(c *config) error {
+		c.minRelayProtocolVersion = v
 		return nil
 	}
 }
@@ -682,9 +697,10 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 	relayMap := c.relayMode.Map()
 	if !relayMap.IsEmpty() {
 		relayActor = socket.NewRelayActor(socket.RelayActorConfig{
-			SecretKey: c.secretKey,
-			Map:       relayMap,
-			Proxy:     c.proxy,
+			SecretKey:          c.secretKey,
+			Map:                relayMap,
+			Proxy:              c.proxy,
+			MinProtocolVersion: c.minRelayProtocolVersion,
 		})
 	}
 
