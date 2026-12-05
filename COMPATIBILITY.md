@@ -160,7 +160,7 @@ See the [harness README](https://github.com/tmc/go-iroh/blob/compat-harness/iroh
 This hand-written appendix records API and wire changes the matrix cannot
 show. Report generation preserves it.
 
-### v0.5.2 (unreleased)
+### v0.5.2
 
 - Added `iroh.WithPathFilter`, `iroh.PathFilter`, and `iroh.ErrPathRefused`
   (backed by `internal/qng` `Config.RequirePathFilter` and `Conn.SetPathFilter`)
