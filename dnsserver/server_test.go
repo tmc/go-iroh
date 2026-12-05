@@ -265,6 +265,119 @@ func TestServeDNSPacket(t *testing.T) {
 	}
 }
 
+func TestServeDNSPacketNODATAAndNXDOMAIN(t *testing.T) {
+	sk, packet := testPacket(t)
+	srv := New()
+	srv.storePacket(t, sk, packet)
+
+	existingName := dns.IrohTXTName + "." + sk.Public().EndpointID().Z32() + ".example."
+	var missingSeed [32]byte
+	missingSeed[0] = 0x42
+	missingName := dns.IrohTXTName + "." + key.NewSecretKey(missingSeed).Public().EndpointID().Z32() + ".example."
+
+	tests := []struct {
+		name        string
+		qname       string
+		qtype       dnsmessage.Type
+		wantRCode   dnsmessage.RCode
+		wantAnswers int
+	}{
+		{
+			name:        "existing/TXT",
+			qname:       existingName,
+			qtype:       dnsmessage.TypeTXT,
+			wantRCode:   dnsmessage.RCodeSuccess,
+			wantAnswers: 1,
+		},
+		{
+			name:        "existing/A_NODATA",
+			qname:       existingName,
+			qtype:       dnsmessage.TypeA,
+			wantRCode:   dnsmessage.RCodeSuccess,
+			wantAnswers: 0,
+		},
+		{
+			name:        "existing/AAAA_NODATA",
+			qname:       existingName,
+			qtype:       dnsmessage.TypeAAAA,
+			wantRCode:   dnsmessage.RCodeSuccess,
+			wantAnswers: 0,
+		},
+		{
+			name:        "existing/CNAME_NODATA",
+			qname:       existingName,
+			qtype:       dnsmessage.TypeCNAME,
+			wantRCode:   dnsmessage.RCodeSuccess,
+			wantAnswers: 0,
+		},
+		{
+			name:        "missing/TXT_NXDOMAIN",
+			qname:       missingName,
+			qtype:       dnsmessage.TypeTXT,
+			wantRCode:   dnsmessage.RCodeNameError,
+			wantAnswers: 0,
+		},
+		{
+			name:        "missing/A_NXDOMAIN",
+			qname:       missingName,
+			qtype:       dnsmessage.TypeA,
+			wantRCode:   dnsmessage.RCodeNameError,
+			wantAnswers: 0,
+		},
+		{
+			name:        "missing/AAAA_NXDOMAIN",
+			qname:       missingName,
+			qtype:       dnsmessage.TypeAAAA,
+			wantRCode:   dnsmessage.RCodeNameError,
+			wantAnswers: 0,
+		},
+		{
+			name:        "missing/CNAME_NXDOMAIN",
+			qname:       missingName,
+			qtype:       dnsmessage.TypeCNAME,
+			wantRCode:   dnsmessage.RCodeNameError,
+			wantAnswers: 0,
+		},
+		{
+			name:        "non_iroh/A_NXDOMAIN",
+			qname:       "unknown.example.",
+			qtype:       dnsmessage.TypeA,
+			wantRCode:   dnsmessage.RCodeNameError,
+			wantAnswers: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, err := srv.ServeDNSPacket(packQuery(t, tt.qname, tt.qtype))
+			if err != nil {
+				t.Fatalf("ServeDNSPacket: %v", err)
+			}
+			var p dnsmessage.Parser
+			h, err := p.Start(resp)
+			if err != nil {
+				t.Fatalf("parse response header: %v", err)
+			}
+			if !h.Response {
+				t.Fatal("response bit not set")
+			}
+			if h.RCode != tt.wantRCode {
+				t.Fatalf("RCode = %v, want %v", h.RCode, tt.wantRCode)
+			}
+			if err := p.SkipAllQuestions(); err != nil {
+				t.Fatalf("SkipAllQuestions: %v", err)
+			}
+			answers, err := p.AllAnswers()
+			if err != nil {
+				t.Fatalf("AllAnswers: %v", err)
+			}
+			if len(answers) != tt.wantAnswers {
+				t.Fatalf("len(answers) = %d, want %d", len(answers), tt.wantAnswers)
+			}
+		})
+	}
+}
+
 func TestServePacketConn(t *testing.T) {
 	sk, packet := testPacket(t)
 	srv := New()
@@ -368,6 +481,11 @@ func putPacket(t *testing.T, ts *httptest.Server, keyLabel string, packet *dns.S
 
 func packTXTQuery(t *testing.T, name string) []byte {
 	t.Helper()
+	return packQuery(t, name, dnsmessage.TypeTXT)
+}
+
+func packQuery(t *testing.T, name string, qtype dnsmessage.Type) []byte {
+	t.Helper()
 	dnsName, err := dnsmessage.NewName(name)
 	if err != nil {
 		t.Fatal(err)
@@ -378,7 +496,7 @@ func packTXTQuery(t *testing.T, name string) []byte {
 	}
 	if err := b.Question(dnsmessage.Question{
 		Name:  dnsName,
-		Type:  dnsmessage.TypeTXT,
+		Type:  qtype,
 		Class: dnsmessage.ClassINET,
 	}); err != nil {
 		t.Fatal(err)

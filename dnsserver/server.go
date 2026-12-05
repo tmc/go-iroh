@@ -176,7 +176,7 @@ func (s *Server) ServeDNSPacket(msg []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("dnsserver: parse question: %w", err)
 	}
-	txt, ok := s.lookupTXT(q)
+	txt, exists := s.lookup(q)
 	responseHeader := dnsmessage.Header{
 		ID:                 header.ID,
 		Response:           true,
@@ -184,7 +184,7 @@ func (s *Server) ServeDNSPacket(msg []byte) ([]byte, error) {
 		RecursionAvailable: false,
 		RCode:              dnsmessage.RCodeSuccess,
 	}
-	if !ok && q.Type == dnsmessage.TypeTXT {
+	if !exists {
 		responseHeader.RCode = dnsmessage.RCodeNameError
 	}
 	b := dnsmessage.NewBuilder(nil, responseHeader)
@@ -197,7 +197,7 @@ func (s *Server) ServeDNSPacket(msg []byte) ([]byte, error) {
 	if err := b.StartAnswers(); err != nil {
 		return nil, err
 	}
-	if ok {
+	if len(txt) > 0 {
 		if err := b.TXTResource(dnsmessage.ResourceHeader{
 			Name:  q.Name,
 			Type:  dnsmessage.TypeTXT,
@@ -214,10 +214,7 @@ func (s *Server) ServeDNSPacket(msg []byte) ([]byte, error) {
 	return resp, nil
 }
 
-func (s *Server) lookupTXT(q dnsmessage.Question) ([]string, bool) {
-	if q.Type != dnsmessage.TypeTXT || q.Class != dnsmessage.ClassINET {
-		return nil, false
-	}
+func (s *Server) lookup(q dnsmessage.Question) (txt []string, exists bool) {
 	keyLabel, ok := keyLabelFromQuery(q.Name.String())
 	if !ok {
 		return nil, false
@@ -230,8 +227,10 @@ func (s *Server) lookupTXT(q dnsmessage.Question) ([]string, bool) {
 	if err != nil {
 		return nil, false
 	}
-	txt := packet.TXTRecords(dns.IrohTXTName)
-	return txt, len(txt) > 0
+	if q.Type != dnsmessage.TypeTXT || q.Class != dnsmessage.ClassINET {
+		return nil, true
+	}
+	return packet.TXTRecords(dns.IrohTXTName), true
 }
 
 func (s *Server) get(keyLabel string) ([]byte, bool) {
