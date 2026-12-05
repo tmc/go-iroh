@@ -3,6 +3,8 @@ package socket
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -510,5 +512,57 @@ func TestRelayTransportDropsEmptyDatagram(t *testing.T) {
 		}
 	default:
 		t.Fatal("expected non-empty datagram on recvCh")
+	}
+}
+
+func TestActorMinProtocolVersionAndIncompatibleStatus(t *testing.T) {
+	if (RelayStatus{LastError: errors.New("other")}).IsProtocolIncompatible() {
+		t.Error("IsProtocolIncompatible() = true for unrelated error, want false")
+	}
+	if (RelayStatus{}).IsProtocolIncompatible() {
+		t.Error("IsProtocolIncompatible() = true for zero status, want false")
+	}
+
+	gotMin := make(chan relayproto.ProtocolVersion, 1)
+	sk, _ := key.GenerateSecretKey()
+	a := NewRelayActor(RelayActorConfig{
+		SecretKey:          sk,
+		MinProtocolVersion: relayproto.ProtocolV3,
+		dialer: func(_ context.Context, _ netaddr.RelayURL, opts relayclient.Options) (relayClient, error) {
+			select {
+			case gotMin <- opts.MinProtocolVersion:
+			default:
+			}
+			return nil, fmt.Errorf("dial: %w", relayclient.ErrNoCommonProtocolVersion)
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go a.Run(ctx)
+
+	u := testURL(t)
+	w := a.HomeRelayStatus()
+	a.SetHomeRelay(u)
+
+	select {
+	case min := <-gotMin:
+		if min != relayproto.ProtocolV3 {
+			t.Fatalf("dialer MinProtocolVersion = %v, want ProtocolV3", min)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for dialer call")
+	}
+
+	for {
+		st, err := w.Updated(ctx)
+		if err != nil {
+			t.Fatalf("HomeRelayStatus: %v", err)
+		}
+		if st != nil && st.State == RelayDisconnected {
+			if !st.IsProtocolIncompatible() {
+				t.Fatalf("IsProtocolIncompatible() = false for LastError=%v, want true", st.LastError)
+			}
+			return
+		}
 	}
 }

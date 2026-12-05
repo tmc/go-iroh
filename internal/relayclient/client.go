@@ -32,8 +32,9 @@ const maxFrameSize = 1024 * 1024
 
 // Errors returned when connecting to a relay.
 var (
-	ErrBadVersionHeader = errors.New("relayclient: relay returned an unsupported protocol version")
-	ErrHandshake        = errors.New("relayclient: handshake failed")
+	ErrBadVersionHeader        = errors.New("relayclient: relay returned an unsupported protocol version")
+	ErrNoCommonProtocolVersion = errors.New("relayclient: no common protocol version with relay")
+	ErrHandshake               = errors.New("relayclient: handshake failed")
 )
 
 // Options configures a relay client dial.
@@ -51,6 +52,9 @@ type Options struct {
 	Proxy func(*url.URL) (*url.URL, error)
 	// AuthToken, if set, is sent as a Bearer token in the Authorization header.
 	AuthToken string
+	// MinProtocolVersion is the minimum relay protocol version to offer and
+	// accept. Zero defaults to [relayproto.ProtocolOldest].
+	MinProtocolVersion relayproto.ProtocolVersion
 }
 
 // Client is a connected relay client. It is not safe for concurrent use by
@@ -82,20 +86,45 @@ func Connect(ctx context.Context, u netaddr.RelayURL, opts Options) (*Client, er
 		httpClient = keyMaterialHTTPClient(opts.SecretKey, opts.TLSConfig, opts.Proxy)
 	}
 
-	conn, resp, err := websocket.Dial(ctx, dialURL, dialOptions(httpClient, header))
+	minVersion := opts.MinProtocolVersion
+	if minVersion == 0 {
+		minVersion = relayproto.ProtocolOldest
+	}
+	versions := relayproto.ProtocolVersionsAtLeast(minVersion)
+	if len(versions) == 0 {
+		return nil, fmt.Errorf("%w: minimum version %s is not supported", ErrNoCommonProtocolVersion, minVersion)
+	}
+	subprotocols := make([]string, len(versions))
+	for i, v := range versions {
+		subprotocols[i] = v.WireString()
+	}
+
+	conn, resp, err := websocket.Dial(ctx, dialURL, dialOptions(httpClient, header, subprotocols))
 	if err != nil {
+		if resp != nil && resp.Body != nil {
+			resp.Body.Close()
+		}
+		if resp != nil && resp.StatusCode == http.StatusUpgradeRequired {
+			return nil, fmt.Errorf("%w: %s returned HTTP 426 Upgrade Required", ErrNoCommonProtocolVersion, dialURL)
+		}
+		if resp != nil && resp.StatusCode == http.StatusSwitchingProtocols {
+			proto := resp.Header.Get("Sec-WebSocket-Protocol")
+			if v, ok := relayproto.ParseProtocolVersion(proto); !ok || v < minVersion {
+				return nil, fmt.Errorf("%w: %q", ErrBadVersionHeader, proto)
+			}
+		}
 		return nil, fmt.Errorf("relayclient: dial %s: %w", dialURL, err)
 	}
 	conn.SetReadLimit(maxFrameSize)
 
-	version, ok := relayproto.ParseProtocolVersion(resp.Header.Get("Sec-WebSocket-Protocol"))
-	if !ok {
-		// coder/websocket also exposes the negotiated subprotocol on the conn.
-		version, ok = relayproto.ParseProtocolVersion(conn.Subprotocol())
+	proto := conn.Subprotocol()
+	if proto == "" && resp != nil {
+		proto = resp.Header.Get("Sec-WebSocket-Protocol")
 	}
-	if !ok {
+	version, ok := relayproto.ParseProtocolVersion(proto)
+	if !ok || version < minVersion {
 		conn.Close(websocket.StatusProtocolError, "bad version")
-		return nil, fmt.Errorf("%w: %q", ErrBadVersionHeader, resp.Header.Get("Sec-WebSocket-Protocol"))
+		return nil, fmt.Errorf("%w: %q", ErrBadVersionHeader, proto)
 	}
 
 	c := &Client{conn: conn, version: version, url: u}
@@ -236,14 +265,23 @@ func (c *Client) handshake(ctx context.Context, sk key.SecretKey) error {
 
 	frame, err := c.readFrame(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: reading challenge: %v", ErrHandshake, err)
+		return fmt.Errorf("%w: reading challenge: %w", ErrHandshake, err)
 	}
 
 	switch f := frame.(type) {
 	case *relayproto.ServerChallenge:
-		auth := relayproto.NewClientAuth(sk, *f)
+		var auth relayproto.ClientAuth
+		if c.version.BindsRelayURL() {
+			canonical, ok := c.url.SignatureCanonical()
+			if !ok {
+				return fmt.Errorf("%w: %q", relayproto.ErrInvalidRelayURL, c.url.String())
+			}
+			auth = relayproto.NewClientAuthBound(sk, f.Challenge, canonical)
+		} else {
+			auth = relayproto.NewClientAuth(sk, *f)
+		}
 		if err := c.writeFrame(ctx, auth.AppendTo(nil)); err != nil {
-			return fmt.Errorf("%w: sending client auth: %v", ErrHandshake, err)
+			return fmt.Errorf("%w: sending client auth: %w", ErrHandshake, err)
 		}
 		return c.expectConfirmation(ctx)
 	case *relayproto.ServerConfirmsAuth:
@@ -258,7 +296,7 @@ func (c *Client) handshake(ctx context.Context, sk key.SecretKey) error {
 func (c *Client) expectConfirmation(ctx context.Context) error {
 	frame, err := c.readFrame(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: reading confirmation: %v", ErrHandshake, err)
+		return fmt.Errorf("%w: reading confirmation: %w", ErrHandshake, err)
 	}
 	switch f := frame.(type) {
 	case *relayproto.ServerConfirmsAuth:
@@ -271,9 +309,12 @@ func (c *Client) expectConfirmation(ctx context.Context) error {
 }
 
 func (c *Client) readFrame(ctx context.Context) (any, error) {
-	_, data, err := c.conn.Read(ctx)
+	msgType, data, err := c.conn.Read(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if msgType != websocket.MessageBinary {
+		return nil, fmt.Errorf("%w: got %s", relayproto.ErrNonBinaryMessage, msgType)
 	}
 	return relayproto.ParseHandshakeFrame(data)
 }

@@ -3,8 +3,10 @@ package relayclient
 import (
 	"bufio"
 	"context"
+	"crypto/sha1"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -83,7 +85,31 @@ func fakeRelayHandler(t *testing.T, deny bool, keyMaterialSeen *atomic.Bool) htt
 			t.Errorf("expected ClientAuth, got %T", frame)
 			return
 		}
-		if err := auth.Verify(challenge); err != nil {
+		ver, ok := relayproto.ParseProtocolVersion(conn.Subprotocol())
+		if !ok {
+			t.Errorf("unknown subprotocol %q", conn.Subprotocol())
+			return
+		}
+		if ver.BindsRelayURL() {
+			scheme := "http"
+			if r.TLS != nil {
+				scheme = "https"
+			}
+			u, err := netaddr.ParseRelayURL(scheme + "://" + r.Host)
+			if err != nil {
+				t.Errorf("parse relay url: %v", err)
+				return
+			}
+			canonical, ok := u.SignatureCanonical()
+			if !ok {
+				t.Errorf("canonical relay url for %q", u)
+				return
+			}
+			if err := auth.VerifyBound(challenge.Challenge, canonical); err != nil {
+				t.Errorf("client auth verify bound: %v", err)
+				return
+			}
+		} else if err := auth.Verify(challenge); err != nil {
 			t.Errorf("client auth verify: %v", err)
 			return
 		}
@@ -485,4 +511,192 @@ func TestWebsocketURL(t *testing.T) {
 			t.Errorf("websocketURL(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
+}
+
+func TestClientProtocolV3URLBoundHandshake(t *testing.T) {
+	var (
+		gotProto  string
+		gotAuth   *relayproto.ClientAuth
+		challenge relayproto.ServerChallenge
+	)
+	for i := range challenge.Challenge {
+		challenge.Challenge[i] = byte(0x30 + i)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/relay", func(w http.ResponseWriter, r *http.Request) {
+		gotProto = r.Header.Get("Sec-WebSocket-Protocol")
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+			Subprotocols: []string{relayproto.ProtocolV3.WireString()},
+		})
+		if err != nil {
+			t.Errorf("accept: %v", err)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		defer conn.Close(websocket.StatusNormalClosure, "")
+
+		if err := conn.Write(ctx, websocket.MessageBinary, challenge.AppendTo(nil)); err != nil {
+			return
+		}
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		frame, err := relayproto.ParseHandshakeFrame(data)
+		if err != nil {
+			t.Errorf("parse client auth: %v", err)
+			return
+		}
+		auth, ok := frame.(*relayproto.ClientAuth)
+		if !ok {
+			t.Errorf("expected *ClientAuth, got %T", frame)
+			return
+		}
+		gotAuth = auth
+		conn.Write(ctx, websocket.MessageBinary, relayproto.ServerConfirmsAuth{}.AppendTo(nil))
+	})
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	u := relayURL(t, ts)
+	sk, _ := key.GenerateSecretKey()
+	c, err := Connect(context.Background(), u, Options{
+		SecretKey:          sk,
+		MinProtocolVersion: relayproto.ProtocolV3,
+	})
+	if err != nil {
+		t.Fatalf("Connect v3: %v", err)
+	}
+	defer c.Close()
+
+	if c.Version() != relayproto.ProtocolV3 {
+		t.Errorf("Version() = %v, want ProtocolV3", c.Version())
+	}
+	if gotProto != relayproto.ProtocolV3.WireString() {
+		t.Errorf("offered Sec-WebSocket-Protocol = %q, want %q", gotProto, relayproto.ProtocolV3.WireString())
+	}
+	if gotAuth == nil {
+		t.Fatal("server did not receive ClientAuth")
+	}
+	canonical, ok := u.SignatureCanonical()
+	if !ok {
+		t.Fatalf("SignatureCanonical failed for %q", u)
+	}
+	if err := gotAuth.VerifyBound(challenge.Challenge, canonical); err != nil {
+		t.Fatalf("VerifyBound(expected URL): %v", err)
+	}
+	if err := gotAuth.VerifyBound(challenge.Challenge, "https://other.example"); err == nil {
+		t.Error("VerifyBound(other URL) succeeded, want failure")
+	}
+	if err := gotAuth.Verify(challenge); err == nil {
+		t.Error("v1/v2 Verify succeeded on v3 bound signature, want failure")
+	}
+}
+
+func TestClientProtocolIncompatible426(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "upgrade required", http.StatusUpgradeRequired)
+	}))
+	defer ts.Close()
+
+	sk, _ := key.GenerateSecretKey()
+	_, err := Connect(context.Background(), relayURL(t, ts), Options{
+		SecretKey:          sk,
+		MinProtocolVersion: relayproto.ProtocolV3,
+	})
+	if !errors.Is(err, ErrNoCommonProtocolVersion) {
+		t.Fatalf("Connect error = %v, want ErrNoCommonProtocolVersion", err)
+	}
+}
+
+func TestClientProtocolDowngradeRejectedBeforeSigning(t *testing.T) {
+	// A rogue server responds with HTTP 101 and Sec-WebSocket-Protocol: iroh-relay-v2
+	// even though the client required ProtocolV3. The client must reject with
+	// ErrBadVersionHeader before reading/signing any challenge.
+	var clientSentAuth atomic.Bool
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Header.Get("Sec-WebSocket-Key")
+		h := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+		accept := base64.StdEncoding.EncodeToString(h[:])
+
+		conn, rw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		defer conn.Close()
+
+		fmt.Fprintf(rw, "HTTP/1.1 101 Switching Protocols\r\n"+
+			"Upgrade: websocket\r\n"+
+			"Connection: Upgrade\r\n"+
+			"Sec-WebSocket-Accept: %s\r\n"+
+			"Sec-WebSocket-Protocol: %s\r\n\r\n",
+			accept, relayproto.ProtocolV2.WireString())
+		if err := rw.Flush(); err != nil {
+			return
+		}
+
+		// Read any bytes the client writes. A binary frame (opcode 0x02) would
+		// mean the client sent a signed ClientAuth; a close frame (opcode 0x08)
+		// or EOF means it closed before signing.
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		buf := make([]byte, 64)
+		n, err := conn.Read(buf)
+		if err == nil && n > 0 && (buf[0]&0x0f) == 0x02 {
+			clientSentAuth.Store(true)
+		}
+	}))
+	defer ts.Close()
+
+	sk, _ := key.GenerateSecretKey()
+	_, err := Connect(context.Background(), relayURL(t, ts), Options{
+		SecretKey:          sk,
+		MinProtocolVersion: relayproto.ProtocolV3,
+	})
+	if !errors.Is(err, ErrBadVersionHeader) {
+		t.Fatalf("Connect error = %v, want ErrBadVersionHeader", err)
+	}
+	if clientSentAuth.Load() {
+		t.Fatal("client sent a binary ClientAuth frame despite server downgrade below MinProtocolVersion")
+	}
+}
+
+func TestClientNonBinaryFrameRejected(t *testing.T) {
+	t.Run("handshake", func(t *testing.T) {
+		ts := newScriptServer(t, scriptRelay{
+			run: func(t *testing.T, ctx context.Context, conn *websocket.Conn) {
+				_ = conn.Write(ctx, websocket.MessageText, []byte("not binary"))
+			},
+		})
+		sk, _ := key.GenerateSecretKey()
+		_, err := Connect(context.Background(), relayURL(t, ts), Options{SecretKey: sk})
+		if !errors.Is(err, relayproto.ErrNonBinaryMessage) {
+			t.Fatalf("Connect error = %v, want ErrNonBinaryMessage", err)
+		}
+	})
+
+	t.Run("recv", func(t *testing.T) {
+		ts := newScriptServer(t, scriptRelay{
+			run: func(t *testing.T, ctx context.Context, conn *websocket.Conn) {
+				if err := conn.Write(ctx, websocket.MessageBinary, relayproto.ServerConfirmsAuth{}.AppendTo(nil)); err != nil {
+					return
+				}
+				_ = conn.Write(ctx, websocket.MessageText, []byte("text frame"))
+				conn.Read(ctx)
+			},
+		})
+		sk, _ := key.GenerateSecretKey()
+		c, err := Connect(context.Background(), relayURL(t, ts), Options{SecretKey: sk})
+		if err != nil {
+			t.Fatalf("Connect: %v", err)
+		}
+		defer c.Close()
+
+		_, err = c.Recv(context.Background())
+		if !errors.Is(err, relayproto.ErrNonBinaryMessage) {
+			t.Fatalf("Recv error = %v, want ErrNonBinaryMessage", err)
+		}
+	})
 }

@@ -86,10 +86,10 @@ func TestClientVersion(t *testing.T) {
 	}
 	defer c.Close()
 
-	// The client offers V2 first and the fake relay supports it, so V2 is
-	// negotiated. iroh-relay/src/protos: protocol versions are V1/V2.
-	if got := c.Version(); got != relayproto.ProtocolV2 {
-		t.Errorf("Version() = %v, want %v", got, relayproto.ProtocolV2)
+	// The client offers V3 first and the fake relay supports it, so V3 is
+	// negotiated.
+	if got := c.Version(); got != relayproto.ProtocolV3 {
+		t.Errorf("Version() = %v, want %v", got, relayproto.ProtocolV3)
 	}
 }
 
@@ -172,8 +172,8 @@ func TestConnectTLSConfig(t *testing.T) {
 		t.Fatalf("Connect over TLS: %v", err)
 	}
 	defer c.Close()
-	if got := c.Version(); got != relayproto.ProtocolV2 {
-		t.Errorf("Version() = %v, want V2", got)
+	if got := c.Version(); got != relayproto.ProtocolV3 {
+		t.Errorf("Version() = %v, want V3", got)
 	}
 }
 
@@ -313,6 +313,7 @@ func TestHandshakeSignsChallenge(t *testing.T) {
 		challenge.Challenge[i] = byte(0xA0 + i)
 	}
 	ts := newScriptServer(t, scriptRelay{
+		subprotocols: []string{relayproto.ProtocolV2.WireString()},
 		run: func(t *testing.T, ctx context.Context, conn *websocket.Conn) {
 			if err := conn.Write(ctx, websocket.MessageBinary, challenge.AppendTo(nil)); err != nil {
 				return
@@ -561,7 +562,7 @@ func ExampleClient() {
 		return
 	}
 	fmt.Printf("version=%d echoed=%q\n", c.Version(), msg.Datagrams.Contents)
-	// Output: version=2 echoed="ping"
+	// Output: version=3 echoed="ping"
 }
 
 // exampleRelay is a minimal echoing relay used by the runnable example. It

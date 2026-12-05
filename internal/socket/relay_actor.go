@@ -112,6 +112,12 @@ type RelayStatus struct {
 // IsConnected reports whether the relay is connected.
 func (s RelayStatus) IsConnected() bool { return s.State == RelayConnected }
 
+// IsProtocolIncompatible reports whether the last connection attempt failed
+// because the relay server and client share no compatible protocol version.
+func (s RelayStatus) IsProtocolIncompatible() bool {
+	return errors.Is(s.LastError, relayclient.ErrNoCommonProtocolVersion)
+}
+
 // RelaySendItem is one or more datagrams to send to a remote endpoint via a
 // relay. It is the Go analog of the Rust RelaySendItem
 // (iroh/src/socket/transports/relay/actor.rs:846).
@@ -165,6 +171,9 @@ type RelayActorConfig struct {
 	Map *relay.Map
 	// Proxy selects an HTTP proxy for relay connections. Nil disables proxying.
 	Proxy func(*url.URL) (*url.URL, error)
+	// MinProtocolVersion is the minimum relay protocol version required when
+	// connecting to relays. Zero defaults to [relayproto.ProtocolOldest].
+	MinProtocolVersion relayproto.ProtocolVersion
 	// dialer overrides the relay dial function. nil uses [defaultRelayDialer].
 	dialer relayDialer
 }
@@ -673,9 +682,10 @@ func (r *activeRelay) dial() (relayClient, bool, error) {
 	done := make(chan result, 1)
 	go func() {
 		c, err := r.parent.dialer(ctx, r.url, relayclient.Options{
-			SecretKey: r.parent.cfg.SecretKey,
-			AuthToken: r.parent.authTokenFor(r.url),
-			Proxy:     r.parent.cfg.Proxy,
+			SecretKey:          r.parent.cfg.SecretKey,
+			AuthToken:          r.parent.authTokenFor(r.url),
+			Proxy:              r.parent.cfg.Proxy,
+			MinProtocolVersion: r.parent.cfg.MinProtocolVersion,
 		})
 		done <- result{c: c, err: err}
 	}()
