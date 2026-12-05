@@ -167,11 +167,34 @@ func routableInterfaceAddr(t *testing.T) netip.Addr {
 			if !ok {
 				continue
 			}
-			if ip = ip.Unmap(); ip.Is4() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() {
+			if ip = ip.Unmap(); ip.Is4() && !ip.IsLoopback() && !ip.IsLinkLocalUnicast() && udpSelfReachable(ip) {
 				return ip
 			}
 		}
 	}
 	t.Skip("no routable interface address on this machine")
 	return netip.Addr{}
+}
+
+// udpSelfReachable reports whether two UDP sockets bound to ip can exchange a
+// packet, skipping UP interfaces whose addresses drop local UDP self-delivery.
+func udpSelfReachable(ip netip.Addr) bool {
+	addr := net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, 0))
+	a, err := net.ListenUDP("udp4", addr)
+	if err != nil {
+		return false
+	}
+	defer a.Close()
+	b, err := net.ListenUDP("udp4", addr)
+	if err != nil {
+		return false
+	}
+	defer b.Close()
+	if _, err := b.WriteToUDP([]byte{1}, a.LocalAddr().(*net.UDPAddr)); err != nil {
+		return false
+	}
+	_ = a.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	var buf [1]byte
+	n, _, err := a.ReadFromUDP(buf[:])
+	return err == nil && n == 1
 }

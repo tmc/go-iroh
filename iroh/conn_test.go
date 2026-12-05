@@ -346,7 +346,7 @@ func TestConnWatchPaths(t *testing.T) {
 func TestConnTicketIPSeedsDirectPath(t *testing.T) {
 	ip := localNonLoopbackIPv4(t)
 	if !ip.IsValid() {
-		t.Skip("no non-loopback IPv4 address")
+		t.Skip("no reachable non-loopback IPv4 address")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -411,7 +411,7 @@ func TestConnTicketIPSeedsDirectPath(t *testing.T) {
 func TestConnTicketIPSeedsDirectPathTwoProcess(t *testing.T) {
 	ip := localNonLoopbackIPv4(t)
 	if !ip.IsValid() {
-		t.Skip("no non-loopback IPv4 address")
+		t.Skip("no reachable non-loopback IPv4 address")
 	}
 	bind := netip.AddrPortFrom(ip, 0)
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
@@ -569,12 +569,36 @@ func localNonLoopbackIPv4(t *testing.T) netip.Addr {
 				continue
 			}
 			ip := prefix.Addr()
-			if ip.Is4() && !ip.IsLoopback() && !ip.IsUnspecified() && !ip.IsLinkLocalUnicast() {
+			if ip.Is4() && !ip.IsLoopback() && !ip.IsUnspecified() && !ip.IsLinkLocalUnicast() && udpSelfReachable(ip) {
 				return ip
 			}
 		}
 	}
 	return netip.Addr{}
+}
+
+// udpSelfReachable reports whether two UDP sockets bound to ip can exchange a
+// packet. Multi-homed hosts often have UP point-to-point or Thunderbolt
+// interfaces whose addresses drop local UDP self-delivery.
+func udpSelfReachable(ip netip.Addr) bool {
+	addr := net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, 0))
+	a, err := net.ListenUDP("udp4", addr)
+	if err != nil {
+		return false
+	}
+	defer a.Close()
+	b, err := net.ListenUDP("udp4", addr)
+	if err != nil {
+		return false
+	}
+	defer b.Close()
+	if _, err := b.WriteToUDP([]byte{1}, a.LocalAddr().(*net.UDPAddr)); err != nil {
+		return false
+	}
+	_ = a.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	var buf [1]byte
+	n, _, err := a.ReadFromUDP(buf[:])
+	return err == nil && n == 1
 }
 
 func TestStreamConn(t *testing.T) {
