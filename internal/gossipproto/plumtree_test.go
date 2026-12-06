@@ -507,3 +507,40 @@ func TestPlumtreeNonNeighborDoesNotMutatePeerSets(t *testing.T) {
 		t.Fatal("stranger added to lazy set on duplicate gossip")
 	}
 }
+
+func TestPlumtreeBroadcastPromotesLazyWhenEagerEmpty(t *testing.T) {
+	now := time.Unix(1, 0)
+	me := PeerID(seq32(1))
+	peerA := PeerID(seq32(2))
+	peerB := PeerID(seq32(3))
+
+	state := NewPlumtreeState(me, DefaultPlumtreeConfig())
+	state.Handle(PlumtreeInEvent{Kind: PlumtreeNeighborUp, Neighbor: peerA, Now: now})
+	state.Handle(PlumtreeInEvent{Kind: PlumtreeNeighborUp, Neighbor: peerB, Now: now})
+
+	// Both neighbors prune us, leaving eager empty and both in lazy.
+	state.Handle(PlumtreeInEvent{Kind: PlumtreeRecvMessage, From: peerA, Now: now, Message: PlumtreeMessage{Kind: PlumtreePrune}})
+	state.Handle(PlumtreeInEvent{Kind: PlumtreeRecvMessage, From: peerB, Now: now, Message: PlumtreeMessage{Kind: PlumtreePrune}})
+	if len(state.eager) != 0 || len(state.lazy) != 2 {
+		t.Fatalf("after prunes: eager=%d lazy=%d, want 0 and 2", len(state.eager), len(state.lazy))
+	}
+
+	out := state.Handle(PlumtreeInEvent{
+		Kind:    PlumtreeBroadcast,
+		Content: []byte("leave"),
+		Scope:   ScopeSwarm,
+		Now:     now,
+	})
+	var pushed []PeerID
+	for _, ev := range out {
+		if ev.Kind == PlumtreeSendMessage && ev.Message.Kind == PlumtreeGossip {
+			pushed = append(pushed, ev.To)
+		}
+	}
+	if len(pushed) != 1 || pushed[0] != peerA {
+		t.Fatalf("eager push targets = %v, want [%v]", pushed, peerA)
+	}
+	if _, ok := state.eager[peerA]; !ok {
+		t.Fatalf("expected %v promoted to eager", peerA)
+	}
+}

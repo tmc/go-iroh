@@ -1,6 +1,7 @@
 package gossipproto
 
 import (
+	"bytes"
 	"math"
 	"math/bits"
 	"time"
@@ -325,6 +326,22 @@ func (s *PlumtreeState) handleMessage(sender PeerID, message PlumtreeMessage, no
 func (s *PlumtreeState) broadcast(content []byte, scope Scope, now time.Time, out *[]PlumtreeOutEvent) {
 	if MaxGossipSize(len(content), scope) > s.maxPayloadSize {
 		return
+	}
+	if len(s.eager) == 0 && len(s.lazy) > 0 {
+		// All neighbors were pruned to lazy (for example after symmetric
+		// duplicate deliveries in a small triangle). Promote one lazy peer
+		// back to eager so broadcasts enter the spanning tree immediately
+		// rather than waiting for a lazy IHave/Graft round-trip.
+		var chosen PeerID
+		first := true
+		for peer := range s.lazy {
+			if first || bytes.Compare(peer[:], chosen[:]) < 0 {
+				chosen = peer
+				first = false
+			}
+		}
+		s.addEager(chosen)
+		s.markGrafted(chosen, now)
 	}
 	id := MessageIDFromContent(content)
 	dscope := DeliveryScope{Kind: DeliveryScopeSwarm}
