@@ -46,6 +46,40 @@ func AsApplicationError(err error) (*ApplicationError, bool) {
 	}, true
 }
 
+// StreamError is an application-defined stream cancellation: a RESET_STREAM
+// received on, or sent from, the read side, or a STOP_SENDING on the write side.
+type StreamError struct {
+	// Code is the application-defined error code.
+	Code uint64
+	// Remote reports whether the peer canceled the stream.
+	Remote bool
+}
+
+// Error returns a human-readable stream cancellation error.
+func (e *StreamError) Error() string {
+	who := "local"
+	if e.Remote {
+		who = "remote"
+	}
+	return fmt.Sprintf("stream canceled with code %d (%s)", e.Code, who)
+}
+
+// AsStreamError returns the stream cancellation error in err, if any.
+// Errors returned by [Stream], [SendStream], and [ReceiveStream] reads,
+// writes, and [Stream.CloseWrite] / Close calls carry one when the stream was
+// reset or stopped with an application error code.
+func AsStreamError(err error) (*StreamError, bool) {
+	var pub *StreamError
+	if errors.As(err, &pub) {
+		return pub, true
+	}
+	var se *quic.StreamError
+	if !errors.As(err, &se) {
+		return nil, false
+	}
+	return &StreamError{Code: uint64(se.ErrorCode), Remote: se.Remote}, true
+}
+
 // ErrTLSHandshakeFailure reports a QUIC handshake that ended in the TLS
 // "handshake_failure" alert (alert 40), which a peer sends when it finds no
 // acceptable set of handshake parameters. Between iroh endpoints the cause is a

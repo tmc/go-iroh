@@ -794,8 +794,8 @@ func (s *SendStream) Close() error {
 	// The FIN is sent unconditionally below, so a pending cork would only
 	// produce a stray wakeup after the stream is closed.
 	s.uncorkLocked()
-	cancelled := s.resetErr != nil
-	if cancelled {
+	resetErr := s.resetErr
+	if resetErr != nil {
 		s.cancellationFlagged = true
 	}
 	completed := s.isNewlyCompleted()
@@ -804,8 +804,8 @@ func (s *SendStream) Close() error {
 	if completed {
 		s.sender.onStreamCompleted(s.streamID)
 	}
-	if cancelled {
-		return fmt.Errorf("close called for canceled stream %d", s.streamID)
+	if resetErr != nil {
+		return fmt.Errorf("close called for canceled stream %d: %w", s.streamID, resetErr)
 	}
 	s.sender.onHasStreamData(s.streamID, s) // need to send the FIN, must be called without holding the mutex
 

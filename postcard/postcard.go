@@ -10,6 +10,14 @@ type (
 	DecoderFrom = internalpostcard.DecoderFrom
 )
 
+var (
+	// ErrTrailingBytes is returned when Unmarshal does not consume all input.
+	ErrTrailingBytes = internalpostcard.ErrTrailingBytes
+	// ErrOverlongVarint is returned for a varint that is not canonically
+	// encoded or whose value does not fit in 64 bits.
+	ErrOverlongVarint = internalpostcard.ErrOverlongVarint
+)
+
 // Marshal encodes v in postcard format.
 func Marshal(v any) ([]byte, error) { return internalpostcard.Marshal(v) }
 

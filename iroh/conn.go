@@ -71,7 +71,9 @@ func (s *Stream) Close() error { return s.s.Close() }
 // CloseWrite closes the send side of s, leaving the receive side open so the
 // peer's reply can still be read. It does exactly what [Stream.Close] does,
 // under the name the io half-close convention uses, so that a Stream satisfies
-// interfaces that probe for CloseWrite.
+// interfaces that probe for CloseWrite. If the peer already stopped the send
+// side with STOP_SENDING, CloseWrite returns an error inspectable via
+// [AsStreamError].
 func (s *Stream) CloseWrite() error { return s.s.Close() }
 
 // SetDeadline sets the read and write deadlines for s.
