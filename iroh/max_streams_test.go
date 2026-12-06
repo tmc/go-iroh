@@ -45,6 +45,11 @@ func TestMaxStreamsDuplicateFIN(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = client.Shutdown(context.Background()) })
 
+	clientDone := make(chan struct{})
+	var closeClientDone sync.Once
+	markClientDone := func() { closeClientDone.Do(func() { close(clientDone) }) }
+	defer markClientDone()
+
 	srvErr := make(chan error, 1)
 	go func() {
 		conn, err := server.Accept(ctx)
@@ -83,6 +88,12 @@ func TestMaxStreamsDuplicateFIN(t *testing.T) {
 			}(i, s)
 		}
 		wg.Wait()
+		// Wait for the client to finish reading all echoed streams before
+		// defer conn.Close() sends CONNECTION_CLOSE.
+		select {
+		case <-clientDone:
+		case <-ctx.Done():
+		}
 		close(errCh)
 		for err := range errCh {
 			srvErr <- err
@@ -153,6 +164,7 @@ func TestMaxStreamsDuplicateFIN(t *testing.T) {
 		}
 	}
 
+	markClientDone()
 	if err := <-srvErr; err != nil {
 		t.Fatalf("server: %v", err)
 	}
