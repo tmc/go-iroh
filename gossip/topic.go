@@ -614,7 +614,7 @@ func (g *Gossip) dispatch(ctx context.Context, events []gossipproto.OutEvent) er
 				g.abandonQueue(ev.To)
 			}
 			if !ok {
-				g.disconnect(ctx, ev.To, false)
+				g.disconnect(ctx, ev.To, nil)
 			}
 		}
 	}
@@ -785,7 +785,7 @@ func (g *Gossip) writeQueue(peer PeerID, q *sendQueue) {
 		g.mu.Unlock()
 
 		if item.disconnect {
-			g.disconnect(q.ctx, peer, true)
+			g.disconnect(q.ctx, peer, q.sender)
 			continue
 		}
 		if item.finish {
@@ -1044,17 +1044,20 @@ func (g *Gossip) schedule(after time.Duration, timer gossipproto.Timer) {
 	})
 }
 
-func (g *Gossip) disconnect(ctx context.Context, peer PeerID, drain bool) {
+func (g *Gossip) disconnect(ctx context.Context, peer PeerID, fallback *Sender) {
 	g.mu.Lock()
 	sender := g.peerSenders[peer]
 	delete(g.peerSenders, peer)
 	delete(g.peerOpenTopics, peer)
 	g.mu.Unlock()
 	if sender == nil {
+		sender = fallback
+	}
+	if sender == nil {
 		return
 	}
 	_ = sender.Close()
-	if drain && sender.conn != nil {
+	if sender.hasSentDisconnect() && sender.conn != nil {
 		timer := time.NewTimer(disconnectDrainTimeout)
 		defer timer.Stop()
 		select {

@@ -110,8 +110,9 @@ type Sender struct {
 	maxSize int
 	topic   *Topic
 
-	mu      sync.Mutex
-	streams map[TopicID]*iroh.SendStream
+	mu             sync.Mutex
+	streams        map[TopicID]*iroh.SendStream
+	sentDisconnect bool
 }
 
 // NewSender returns a sender for conn.
@@ -148,6 +149,7 @@ func (s *Sender) Send(ctx context.Context, msg Message) error {
 		return fmt.Errorf("gossip: write message: %w", err)
 	}
 	if isDisconnect(msg.Message) {
+		s.sentDisconnect = true
 		delete(s.streams, msg.Topic)
 		if err := w.Close(); err != nil {
 			return fmt.Errorf("gossip: close topic stream: %w", err)
@@ -178,6 +180,15 @@ func (s *Sender) hasOpenStream(topic TopicID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.streams[topic] != nil
+}
+
+func (s *Sender) hasSentDisconnect() bool {
+	if s == nil || s.topic != nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sentDisconnect
 }
 
 // Close closes all open topic streams.
