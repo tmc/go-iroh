@@ -157,7 +157,7 @@ See the [harness README](https://github.com/tmc/go-iroh/blob/compat-harness/iroh
 This hand-written appendix records API and wire changes the matrix cannot
 show. Report generation preserves it.
 
-### v0.6.1 (unreleased)
+### v0.6.1
 
 - Added `iroh.StreamError` and `iroh.AsStreamError` to expose QUIC stream
   cancellation application error codes (`RESET_STREAM` and `STOP_SENDING`) from
