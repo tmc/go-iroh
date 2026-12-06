@@ -160,6 +160,38 @@ See the [harness README](https://github.com/tmc/go-iroh/blob/compat-harness/iroh
 This hand-written appendix records API and wire changes the matrix cannot
 show. Report generation preserves it.
 
+### v0.6.0 (unreleased)
+
+- Added relay protocol v3 (`iroh-relay-v3`) URL-bound challenge authentication
+  matching upstream Rust `iroh 1.6.0`:
+  - `netaddr.RelayURL.SignatureCanonical` computes the canonical URL bound into
+    v3 handshake signatures (normalizing `http`/`ws` and `https`/`wss`, IDNA
+    punycode domains, IP literals, default ports, and trailing-slash paths).
+  - `relay` exports `ProtocolVersion`, `ProtocolV1`, `ProtocolV2`, `ProtocolV3`,
+    and `ProtocolOldest` (aliased as `iroh.RelayProtocolVersion`).
+  - Clients offer `iroh-relay-v3`, `iroh-relay-v2`, and `iroh-relay-v1` by
+    default and support minimum-version enforcement via
+    `iroh.WithMinRelayProtocolVersion` (translating HTTP `426 Upgrade Required`
+    into `relayclient.ErrNoCommonProtocolVersion` and surfacing
+    `RelayStatus.IsProtocolIncompatible`).
+  - `relayserver` adds `WithRelayURLs`, `WithMinProtocolVersion`, and
+    concurrent-safe `Server.SetRelayURLs`, omits `iroh-relay-v3` unless relay
+    URLs are configured, and returns HTTP `426 Upgrade Required` when no common
+    protocol version exists. `cmd/iroh-relay` adds `-relay-url` and
+    `-min-protocol-version`.
+  - Relay handshake and frame readers (`internal/relayproto.FrameReader`,
+    `internal/relayclient`, and `relayserver`) reject non-binary WebSocket
+    frames with `ErrNonBinaryMessage`.
+- QAD client connections in `internal/netreport` refuse all incoming
+  bidirectional/unidirectional QUIC streams (`MaxIncomingStreams: -1`,
+  `MaxIncomingUniStreams: -1`) and disable QUIC datagrams.
+- `blobs.ChunkRangesSeq.IsBlob` guards against `uint64` offset overflow.
+- `dnsserver` returns `NOERROR` (NODATA) for existing names queried for
+  non-TXT record types or with no TXT records, and `NXDOMAIN` for missing
+  names.
+- Documented on `iroh.EndpointHooks.AfterHandshake` that NAT traversal probing
+  may begin before a rejecting `AfterHandshake` hook closes the connection.
+
 ### v0.5.3
 
 - `gossip` now closes open topic streams and briefly drains in-flight frames
