@@ -3,7 +3,6 @@ package iroh
 import (
 	"context"
 	"errors"
-	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,87 +13,116 @@ import (
 )
 
 func TestBindBackgroundSelectsFastestRelay(t *testing.T) {
-	aps, _ := netaddr.ParseRelayURL("https://aps1-1.relay.example.")
-	euc, _ := netaddr.ParseRelayURL("https://euc1-1.relay.example.")
-	usw, _ := netaddr.ParseRelayURL("https://usw1-1.relay.example.")
-	m := relay.MapFromURLs(aps, euc, usw)
+	m := relay.MapFromURLs(
+		newEchoRelayServer(t).url(t),
+		newEchoRelayServer(t).url(t),
+		newEchoRelayServer(t).url(t),
+	)
+	urls := m.URLs()
+	bootstrap, other, winner := urls[0], urls[1], urls[2]
 
-	probing := make(chan struct{}, 1)
-	releaseFast := make(chan struct{})
-	slowCanceled := make(chan netaddr.RelayURL, 2)
+	for _, tt := range []struct {
+		name        string
+		remove      netaddr.RelayURL
+		want        netaddr.RelayURL
+		wantChanges uint64
+	}{
+		{"unchanged", netaddr.RelayURL{}, winner, 1},
+		{"winner-retained", other, winner, 1},
+		{"winner-removed", winner, bootstrap, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
 
-	prober := func(ctx context.Context, u netaddr.RelayURL) (time.Duration, error) {
-		if u.Equal(usw) {
-			select {
-			case probing <- struct{}{}:
-			default:
-			}
-			select {
-			case <-releaseFast:
-				return 25 * time.Millisecond, nil
-			case <-ctx.Done():
+			probing := make(chan struct{}, len(urls))
+			releaseFast := make(chan struct{})
+			slowCanceled := make(chan error, 2)
+			prober := func(ctx context.Context, u netaddr.RelayURL) (time.Duration, error) {
+				probing <- struct{}{}
+				if u.Equal(winner) {
+					select {
+					case <-releaseFast:
+						return 25 * time.Millisecond, nil
+					case <-ctx.Done():
+						return 0, ctx.Err()
+					}
+				}
+				<-ctx.Done()
+				slowCanceled <- ctx.Err()
 				return 0, ctx.Err()
 			}
-		}
-		<-ctx.Done()
-		slowCanceled <- u
-		return 0, ctx.Err()
-	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+			ep, err := Bind(ctx,
+				WithoutIPTransports(),
+				WithoutNetReport(),
+				WithRelayMode(relay.ModeCustom(m)),
+				WithInitialRelayProber(prober),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ep.Shutdown(context.Background())
 
-	// Bind must return immediately while all probes are still blocked.
-	ep, err := Bind(ctx,
-		WithoutIPTransports(),
-		WithoutNetReport(),
-		WithRelayMode(relay.ModeCustom(m)),
-		WithInitialRelayProber(prober),
-	)
-	if err != nil {
-		t.Fatalf("Bind: %v", err)
-	}
-	defer ep.Shutdown(context.Background())
+			// Bind must return while every probe is still blocked.
+			for range urls {
+				select {
+				case <-probing:
+				case <-ctx.Done():
+					t.Fatal("background probes did not start")
+				}
+			}
+			home := ep.HomeRelayStatus()
+			addr := ep.WatchAddr()
+			checkHome := func(want netaddr.RelayURL) {
+				t.Helper()
+				if st := home.Current(); st == nil || !st.URL.Equal(want) {
+					t.Errorf("HomeRelayStatus = %v, want %v", st, want)
+				}
+				if got := ep.Addr().RelayURLs(); len(got) != 1 || !got[0].Equal(want) {
+					t.Errorf("Addr relay URLs = %v, want [%v]", got, want)
+				}
+				if got := addr.Current().RelayURLs(); len(got) != 1 || !got[0].Equal(want) {
+					t.Errorf("WatchAddr relay URLs = %v, want [%v]", got, want)
+				}
+			}
+			checkHome(bootstrap)
 
-	w := ep.HomeRelayStatus()
-	if st := w.Current(); st == nil || !st.URL.Equal(aps) {
-		t.Fatalf("initial bootstrap home = %v, want %v", st, aps)
-	}
+			// The probe races a snapshot. Only the live relay map may
+			// decide whether its winner is still eligible to become home.
+			if !tt.remove.IsZero() {
+				if got := ep.RemoveRelay(tt.remove); got == nil || !got.URL.Equal(tt.remove) {
+					t.Fatalf("RemoveRelay(%v) = %v", tt.remove, got)
+				}
+				checkHome(bootstrap)
+			}
+			select {
+			case <-ep.probeDone:
+				t.Fatal("background probe finished before release")
+			default:
+			}
+			close(releaseFast)
+			select {
+			case <-ep.probeDone:
+			case <-ctx.Done():
+				t.Fatal("background probe did not finish")
+			}
+			checkHome(tt.want)
+			if got := ep.Metrics().Socket.RelayHomeChange; got != tt.wantChanges {
+				t.Errorf("relay home changes = %d, want %d", got, tt.wantChanges)
+			}
 
-	// Wait for the background probe to start, then let usw1-1 win.
-	select {
-	case <-probing:
-	case <-ctx.Done():
-		t.Fatal("background probe never started")
-	}
-	close(releaseFast)
-
-	for {
-		st := w.Current()
-		if st != nil && st.URL.Equal(usw) {
-			break
-		}
-		if _, err := w.Updated(ctx); err != nil {
-			t.Fatalf("waiting for background switch to %v: %v (last=%v)", usw, err, w.Current())
-		}
-	}
-
-	select {
-	case <-ep.probeDone:
-	case <-ctx.Done():
-		t.Fatal("background probe goroutine did not exit")
-	}
-
-	if relays := ep.Addr().RelayURLs(); !slices.ContainsFunc(relays, usw.Equal) {
-		t.Fatalf("Addr().RelayURLs() = %v, want %v", relays, usw)
-	}
-
-	for range 2 {
-		select {
-		case <-slowCanceled:
-		case <-ctx.Done():
-			t.Fatal("slow probes were not canceled after usw1-1 won")
-		}
+			for range 2 {
+				select {
+				case err := <-slowCanceled:
+					if err != context.Canceled {
+						t.Errorf("slow probe ended with %v, want cancellation", err)
+					}
+				case <-ctx.Done():
+					t.Fatal("slow probes were not canceled")
+				}
+			}
+		})
 	}
 }
 

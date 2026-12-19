@@ -492,9 +492,8 @@ func (a *RelayActor) shutdown() {
 // matching the Rust HomeRelayWatch::set_status (actor.rs:985).
 func (a *RelayActor) publishStatus(url netaddr.RelayURL, state RelayConnState, lastErr error) {
 	a.mu.Lock()
-	isHome := a.home.Equal(url)
-	a.mu.Unlock()
-	if !isHome {
+	defer a.mu.Unlock()
+	if !a.home.Equal(url) {
 		return
 	}
 	a.homeURL.Set(&RelayStatus{URL: url, State: state, LastError: lastErr})
