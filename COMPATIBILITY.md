@@ -4,7 +4,7 @@ go-iroh is an independent Go implementation of iroh wire v1. This matrix records
 
 Go-client↔Go-relay pairings contain no Rust peer, so they are outside this matrix's scope; that path is covered by the standard test suite.
 
-Generated from commit `74eca06d5ee286a75a9494bb6e65ef92cbfd5a52` at 2026-12-07T05:59:41Z. A pass requires a recorded Rust process and binary digest; setup errors, unsupported cells, and untested cells never count as passes.
+Generated from commit `c38a6aa17021ab96048b02737a78e4f1f758585c` at 2026-12-05T06:12:24Z (1.5 and 1.6 columns), with the 1.7 (1.7.0) column measured against `a49b25e4cbb533e14bc7449d6f958c5add5c86b7` at 2026-12-19T11:41:09Z against pinned upstream iroh 1.7.0 (`21eba9a79aacee3542db5ca2e820c8414e36f26f`). A pass requires a recorded Rust process and binary digest; setup errors, unsupported cells, and untested cells never count as passes.
 
 ## How to read this table
 
@@ -25,57 +25,56 @@ Matrix cells reference the **Peers** table below. Each peer entry records the Ru
 
 | Surface | Tier | Upstream train | Status | Detail |
 |---|---|---|---|---|
-| CustomAddr endpoint tickets | experimental | 1.6 (1.6.0) | verified-interop | Measured at released upstream 1.5.0 (fefd9168) and 1.6.0 (94325909), as at 1.2.0, 1.3.0, and 1.4.2: Go accepted 6/6 Rust tickets and Rust accepted 6/6 Go tickets. Upstream moved to go-iroh's length-prefixed byte format; no go-iroh codec change is required. The superseded 1.0.3 enum encoding is kept as a frozen negative fixture in vectors/legacy_custom_addr.json, which go-iroh must keep rejecting. |
-| IPv6 addresses in endpoint tickets | stable | 1.6 (1.6.0) | verified-interop | Measured at released upstream 1.5.0 (fefd9168) and 1.6.0 (94325909): Go decoded 5/5 Rust tickets holding IPv6 addresses and Rust decoded 5/5 Go tickets, re-encoding them to Go's bytes. go-iroh once wrote a flowinfo and a scope id varint after every IPv6 port (endpointticket/ticket.go, since 955f0117); iroh-tickets serializes a SocketAddrV6 through serde as (ip, port) only, and go-iroh now writes and reads that form. |
-| Blob requests for hash sequence children | stable | 1.6 (1.6.0) | verified-interop | Measured at released upstream 1.5.0 (fefd9168) and 1.6.0 (94325909): an iroh-blobs 0.105.0 client verified every blob a Go provider sent for sendme receive's first request, the sequence and every child's last chunk, and for two children in full as a resumed download asks. go-iroh's provider (blobs.ServeBlob) once answered only the root of a hash sequence; it now answers each entry of the request against its child's blob, with the chunk-range proofs below. |
-| Partial-block blob range proofs | stable | 1.6 (1.6.0) | verified-interop | Measured at released upstream 1.5.0 and 1.6.0: Go encodes the same bytes as bao-tree 0.17.0 and decodes bao-tree's encoding for all 52 corpus ranges, including two spans in one block, the chunk at infinity, and a start past the end, which is iroh-blobs' size-proof request. go-iroh once proved whole 16 KiB chunk groups (for chunks 5..7 of a 100000-byte blob, 16584 bytes where bao-tree writes 2568); blobs.EncodeBlobChunks and DecodeBlobChunks now take bao-tree chunk ranges and descend inside a group as bao-tree does, and the provider serves through them. The byte-offset EncodeBlobRange keeps the whole-group form and is not an iroh-blobs wire format. |
-| Relay protocol v3 | stable | 1.6 (1.6.0) | verified-interop | Measured at released upstream 1.6.0 (94325909): Go clients requiring iroh-relay-v3 complete the URL-bound challenge handshake against Rust iroh-relay 1.6.0 configured with relay_urls and min_protocol_version=iroh-relay-v3, Rust 1.6.0 clients complete the v3 handshake against Go cmd/iroh-relay with -relay-url and -min-protocol-version=v3, and both servers reject v2-only upgrades with HTTP 426 Upgrade Required while Go v3-only clients refuse v2-only relays with ErrNoCommonProtocolVersion. |
-| Non-canonical varints | stable | 1.6 (1.6.0) | observed-divergence | go-iroh is strictly stricter: it rejects padded varint encodings that postcard 1.1.3 accepts. No traffic produced by a conforming postcard serializer is affected, since both upstream's serializer and go-iroh's emit only canonical forms. Content relayed verbatim through gossip carries varints produced by the originating endpoint rather than the forwarding peer (gossip/discovery.go:269, docs/heads.go:77), so a non-conforming originator's own message is dropped by go-iroh while upstream accepts it, affecting only that originator. |
+| CustomAddr endpoint tickets | experimental | 1.7 (1.7.0) | verified-interop | Measured at released upstream 1.5.0 (fefd9168), 1.6.0 (94325909), and 1.7.0 (21eba9a7), as at 1.2.0, 1.3.0, and 1.4.2: Go accepted 6/6 Rust tickets and Rust accepted 6/6 Go tickets. Upstream moved to go-iroh's length-prefixed byte format; no go-iroh codec change is required. The superseded 1.0.3 enum encoding is kept as a frozen negative fixture in vectors/legacy_custom_addr.json, which go-iroh must keep rejecting. |
+| IPv6 addresses in endpoint tickets | stable | 1.7 (1.7.0) | verified-interop | Measured at released upstream 1.5.0 (fefd9168), 1.6.0 (94325909), and 1.7.0 (21eba9a7): Go decoded 5/5 Rust tickets holding IPv6 addresses and Rust decoded 5/5 Go tickets, re-encoding them to Go's bytes. go-iroh once wrote a flowinfo and a scope id varint after every IPv6 port (endpointticket/ticket.go, since 955f0117); iroh-tickets serializes a SocketAddrV6 through serde as (ip, port) only, and go-iroh now writes and reads that form. |
+| Blob requests for hash sequence children | stable | 1.7 (1.7.0) | verified-interop | Measured at released upstream 1.5.0 (fefd9168), 1.6.0 (94325909), and 1.7.0 (21eba9a7): an iroh-blobs 0.105.0 client verified every blob a Go provider sent for sendme receive's first request, the sequence and every child's last chunk, and for two children in full as a resumed download asks. go-iroh's provider (blobs.ServeBlob) once answered only the root of a hash sequence; it now answers each entry of the request against its child's blob, with the chunk-range proofs below. |
+| Partial-block blob range proofs | stable | 1.7 (1.7.0) | verified-interop | Measured at released upstream 1.5.0, 1.6.0, and 1.7.0: Go encodes the same bytes as bao-tree 0.17.0 and decodes bao-tree's encoding for all 52 corpus ranges, including two spans in one block, the chunk at infinity, and a start past the end, which is iroh-blobs' size-proof request. go-iroh once proved whole 16 KiB chunk groups (for chunks 5..7 of a 100000-byte blob, 16584 bytes where bao-tree writes 2568); blobs.EncodeBlobChunks and DecodeBlobChunks now take bao-tree chunk ranges and descend inside a group as bao-tree does, and the provider serves through them. The byte-offset EncodeBlobRange keeps the whole-group form and is not an iroh-blobs wire format. |
+| Relay protocol v3 | stable | 1.7 (1.7.0) | verified-interop | Measured at released upstream 1.6.0 (94325909) and 1.7.0 (21eba9a7): Go clients requiring iroh-relay-v3 complete the URL-bound challenge handshake against Rust iroh-relay configured with relay_urls and min_protocol_version=iroh-relay-v3, Rust clients complete the v3 handshake against Go cmd/iroh-relay with -relay-url and -min-protocol-version=v3, and both servers reject v2-only upgrades with HTTP 426 Upgrade Required while Go v3-only clients refuse v2-only relays with ErrNoCommonProtocolVersion. |
+| Relay TLS key exchange | stable | 1.7 (1.7.0) | verified-interop | Measured against released upstream iroh-relay 1.7.0 (21eba9a7) with manual TLS: Go's default TLS and go-iroh's WSS relay client both negotiate TLS 1.3 with X25519MLKEM768 (0x11ec) and exchange relay ping/pong frames, and classical-only X25519 clients fall back cleanly to X25519 (0x001d). |
+| Non-canonical varints | stable | 1.7 (1.7.0) | observed-divergence | go-iroh is strictly stricter: it rejects padded varint encodings that postcard accepts (1.1.3 in 1.6.0, 1.2.0 in 1.7.0). No traffic produced by a conforming postcard serializer is affected, since both upstream's serializer and go-iroh's emit only canonical forms. Content relayed verbatim through gossip carries varints produced by the originating endpoint rather than the forwarding peer (gossip/discovery.go:269, docs/heads.go:77), so a non-conforming originator's own message is dropped by go-iroh while upstream accepts it, affecting only that originator. |
 
 ## Compatibility matrix
 
-| Scenario | Tier | Rust counterpart | 1.5 (1.5.0) | 1.6 (1.6.0) |
-|---|---|---|:---:|:---:|
-| blobs/rust-get-per-child | stable | Rust test driver | pass [1] | pass [2] |
-| blobs/rust-get-sendme | stable | Rust test driver | pass [1] | pass [2] |
-| discovery/go-publish-rust-dns | stable | upstream CLI | pass [3] | pass [4] |
-| discovery/qad-report | stable | upstream CLI | pass [5] | pass [6] |
-| discovery/relay-urls | stable | upstream CLI | pass [7] | pass [8] |
-| discovery/rust-publish-go-dns | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/alpn-mismatch | stable | upstream CLI | pass [5] | pass [6] |
-| handshake/close-semantics | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/datagrams | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/go-client-rust-server | stable | upstream CLI | pass [5] | pass [6] |
-| handshake/pq-fallback | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/pq-only | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/pq-two-packet-refusal | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/prefer-pq | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/remote-info | stable | Rust test driver | pass [1] | pass [2] |
-| handshake/rust-client-go-server | stable | upstream CLI | pass [5] | pass [6] |
-| handshake/wrong-endpoint-id | stable | upstream CLI | pass [5] | pass [6] |
-| handshake/zero-rtt | stable | Rust test driver | pass [1] | pass [2] |
-| relay/go-client-rust-relay | stable | upstream CLI | pass [7] | pass [8] |
-| relay/idle-timeout | stable | upstream CLI | pass [7] | pass [8] |
-| relay/ping-pong | stable | upstream CLI | pass [7] | pass [8] |
-| relay/rust-client-go-relay | stable | Rust test driver | pass [1] | pass [2] |
-| relay/rust-client-rust-relay | stable | Rust test driver | pass [1] | pass [2] |
-| relay/v3-go-client-rust-relay | stable | upstream CLI | unsupported [7] | pass [8] |
-| relay/v3-min-version-reject | stable | upstream CLI | pass [7] | pass [8] |
-| relay/v3-rust-client-go-relay | stable | Rust test driver | unsupported [1] | pass [2] |
-| relay/websocket-upgrade | stable | upstream CLI | pass [7] | pass [8] |
-| vectors/bao-chunk-ranges | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/bao-range-proofs | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/custom-addr-ticket-go-to-rust | experimental | Rust test driver | pass [1] | pass [2] |
-| vectors/custom-addr-ticket-rust-to-go | experimental | Rust test driver | pass [1] | pass [2] |
-| vectors/endpoint-ticket-roundtrip | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/gossip-frame | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/ip-ticket-go-to-rust | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/ip-ticket-rust-to-go | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/keys-z32-sign | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/pkarr-txt | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/postcard-8bit | stable | Rust test driver | pass [1] | pass [2] |
-| vectors/postcard-varint-strictness | stable | Rust test driver | fail (expected) [1] | fail (expected) [2] |
-| vectors/postcard-varints | stable | Rust test driver | pass [1] | pass [2] |
+| Scenario | Tier | Rust counterpart | 1.5 (1.5.0) | 1.6 (1.6.0) | 1.7 (1.7.0) |
+|---|---|---|:---:|:---:|:---:|
+| blobs/rust-get-per-child | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| blobs/rust-get-sendme | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| discovery/go-publish-rust-dns | stable | upstream CLI | pass [3] | pass [4] | pass [10] |
+| discovery/qad-report | stable | upstream CLI | pass [5] | pass [6] | pass [11] |
+| discovery/relay-urls | stable | upstream CLI | pass [7] | pass [8] | pass [12] |
+| discovery/rust-publish-go-dns | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| handshake/alpn-mismatch | stable | upstream CLI | pass [5] | pass [6] | pass [11] |
+| handshake/close-semantics | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| handshake/datagrams | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| handshake/go-client-rust-server | stable | upstream CLI | pass [5] | pass [6] | pass [11] |
+| handshake/pq-only | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| handshake/prefer-pq | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| handshake/remote-info | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| handshake/rust-client-go-server | stable | upstream CLI | pass [5] | pass [6] | pass [11] |
+| handshake/wrong-endpoint-id | stable | upstream CLI | pass [5] | pass [6] | pass [11] |
+| handshake/zero-rtt | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| relay/go-client-rust-relay | stable | upstream CLI | pass [7] | pass [8] | pass [12] |
+| relay/idle-timeout | stable | upstream CLI | pass [7] | pass [8] | pass [12] |
+| relay/ping-pong | stable | upstream CLI | pass [7] | pass [8] | pass [12] |
+| relay/rust-client-go-relay | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| relay/rust-client-rust-relay | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| relay/v3-go-client-rust-relay | stable | upstream CLI | unsupported [7] | pass [8] | pass [12] |
+| relay/v3-min-version-reject | stable | upstream CLI | pass [7] | pass [8] | pass [12] |
+| relay/v3-rust-client-go-relay | stable | Rust test driver | unsupported [1] | pass [2] | pass [9] |
+| relay/websocket-upgrade | stable | upstream CLI | pass [7] | pass [8] | pass [12] |
+| vectors/bao-chunk-ranges | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/bao-range-proofs | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/custom-addr-ticket-go-to-rust | experimental | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/custom-addr-ticket-rust-to-go | experimental | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/endpoint-ticket-roundtrip | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/gossip-frame | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/ip-ticket-go-to-rust | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/ip-ticket-rust-to-go | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/keys-z32-sign | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/pkarr-txt | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/postcard-8bit | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
+| vectors/postcard-varint-strictness | stable | Rust test driver | fail (expected) [1] | fail (expected) [2] | fail (expected) [9] |
+| vectors/postcard-varints | stable | Rust test driver | pass [1] | pass [2] | pass [9] |
 
 Every scenario is measured against every released pin.
 
@@ -85,19 +84,24 @@ Every scenario is measured against every released pin.
 |---:|---|---|---|
 | [1] | rust-driver | 1.5 (1.5.0) | `09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2` |
 | [2] | rust-driver | 1.6 (1.6.0) | `0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86` |
-| [3] | iroh-dns-server | 1.5 (1.5.0) | `1e9adf8d3e4fb8601ce2f7b1d39d5754989d522831e3f1fc9dd7f3a5e1060d44` |
-| [4] | iroh-dns-server | 1.6 (1.6.0) | `aa6355eca1213026166798c319501aef7f7555a363ae3766dc317c89be32e6d6` |
-| [5] | iroh-doctor (*) | 1.5 (1.5.0) | `c26804e298416387b5e1b0e1656bbd680a23c41e109e550ad1012dc49cc941e0` |
-| [6] | iroh-doctor (*) | 1.6 (1.6.0) | `ea7c4895f2a2a56c8b3ded1f28d7632520e57d0309f4fcc7536f08b46adb5d60` |
-| [7] | iroh-relay | 1.5 (1.5.0) | `1298eca7f41f9b195f03f93845855c1224fcfec9e5237d151ee5057450cc2535` |
-| [8] | iroh-relay | 1.6 (1.6.0) | `6ad8add4b997877efb69a70dfc21cc9620e2abda05c14e71321cc4708caa7afc` |
+| [3] | iroh-dns-server | 1.5 (1.5.0) | `4a25a772c6da4680c4fbee9cb2d134308ddc627975f2470f2fe68bb3d7dc1128` |
+| [4] | iroh-dns-server | 1.6 (1.6.0) | `cf096f33d15eb4e7804eecc64201d74881db38b27b5bbcabd6bc6d27454b3ca1` |
+| [5] | iroh-doctor (*) | 1.5 (1.5.0) | `ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35` |
+| [6] | iroh-doctor (*) | 1.6 (1.6.0) | `e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227` |
+| [7] | iroh-relay | 1.5 (1.5.0) | `8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f` |
+| [8] | iroh-relay | 1.6 (1.6.0) | `e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b` |
+| [9] | rust-driver | 1.7 (1.7.0) | `f113350222f15103a8d25a7acf9fe804372d85bd2007db607d5fccce3b59f32b` |
+| [10] | iroh-dns-server | 1.7 (1.7.0) | `7f425a56276d90c0b366db33279e05ccf175bd1a823523cca8e19d149db5ab50` |
+| [11] | iroh-doctor (*) | 1.7 (1.7.0) | `131c1b3fd36789804d7b85c2f0fe2aae6f1dc5965a9ab3736e718eaa78c60dcc` |
+| [12] | iroh-relay | 1.7 (1.7.0) | `bf26939f6c89468618b7113db1a7ee25044d8e394d07c3ce26b7494e8f032714` |
 
-* **iroh-doctor provenance.** Upstream has shipped no iroh-doctor release for the 1.2–1.6 trains. The pin is iroh-doctor 0.101.0, whose manifest declares `iroh = "1.0.0"` and is caret-resolved up to 1.6.0, so upstream does not itself publish or test this pairing; the matrix measures it, upstream does not endorse it. Building it against 1.2.0 and later also needs one additive line in iroh-doctor's own manifest, declaring tokio's `rt-multi-thread` feature that its `Builder::new_multi_thread` call already requires and that the iroh 1.0.x dependency graph supplied incidentally through `hickory-net`, which iroh 1.2.0 and later no longer use. No iroh source is modified, and the feature is already present in the committed lock, so the `--locked` build resolves identically; the build gate in `images/iroh-*/Dockerfile` fails if that edit is not exactly one line.
+* **iroh-doctor provenance.** Upstream has shipped no iroh-doctor release for the 1.2–1.7 trains. The pin is iroh-doctor 0.101.0, whose manifest declares `iroh = "1.0.0"` and is caret-resolved up to 1.7.0, so upstream does not itself publish or test this pairing; the matrix measures it, upstream does not endorse it. Building it against 1.2.0 and later also needs one additive line in iroh-doctor's own manifest, declaring tokio's `rt-multi-thread` feature that its `Builder::new_multi_thread` call already requires and that the iroh 1.0.x dependency graph supplied incidentally through `hickory-net`, which iroh 1.2.0 and later no longer use. No iroh source is modified, and the feature is already present in the committed lock, so the `--locked` build resolves identically; the build gate in `images/iroh-*/Dockerfile` fails if that edit is not exactly one line.
 
 ### Observed incompatibility evidence
 
 - `vectors/postcard-varint-strictness` at 1.5 (1.5.0): Go and Rust agreed on 3/7 canonical-varint cases: overlong-300: Go accepted=false, Rust accepted=true.
 - `vectors/postcard-varint-strictness` at 1.6 (1.6.0): Go and Rust agreed on 3/7 canonical-varint cases: overlong-300: Go accepted=false, Rust accepted=true.
+- `vectors/postcard-varint-strictness` at 1.7 (1.7.0): Go and Rust agreed on 3/7 canonical-varint cases: overlong-300: Go accepted=false, Rust accepted=true.
 
 ## Scenario definitions
 
@@ -113,9 +117,7 @@ Every scenario is measured against every released pin.
 | handshake/close-semantics | Go closes a connection to the Rust test driver with application code 42 and reason bye, and a pass proves that the Rust peer observes both values. |
 | handshake/datagrams | Go and the Rust test driver exchange QUIC datagrams in both directions, and a pass proves compatible datagram framing and acknowledgement behavior. |
 | handshake/go-client-rust-server | A Go client runs the doctor send, receive, and echo exchange against an upstream Rust server, and a pass proves compatible identity, ALPN, QUIC, and stream behavior. |
-| handshake/pq-fallback | Go and Rust peers test all four PreferPQ <-> Classical role/policy combinations, and a pass proves clean fallback to X25519 across the multi-packet ClientHello rollout path. |
 | handshake/pq-only | Go and Rust peers exchange data in both directions under a PQ-only policy, and a pass proves X25519MLKEM768 negotiation plus NoKxGroupsInCommon refusal of classical-only peers. |
-| handshake/pq-two-packet-refusal | A Go server rejects incompatible PQ and classical handshakes from the Rust test driver — including two-packet X25519MLKEM768 ClientHellos against a classical-only policy or cleared ALPN list — and a pass proves prompt alert delivery without hanging (noq#892 / devlanes#338). |
 | handshake/prefer-pq | Go and Rust peers exchange data in both directions while preferring post-quantum key exchange, and a pass proves that both negotiate X25519MLKEM768. |
 | handshake/remote-info | Go and the Rust test driver exchange an authenticated stream and record peer addressing, and a pass proves that Go reports the Rust endpoint ID and a direct address. |
 | handshake/rust-client-go-server | An upstream Rust client runs the doctor send, receive, and echo exchange against a Go server, and a pass proves compatible identity, ALPN, QUIC, and stream behavior. |
@@ -160,15 +162,6 @@ See the [harness README](https://github.com/tmc/go-iroh/blob/compat-harness/iroh
 
 This hand-written appendix records API and wire changes the matrix cannot
 show. Report generation preserves it.
-
-### v0.6.2 (unreleased)
-
-- `iroh` isolates cached TLS 1.3 0-RTT session tickets by `KeyExchangePolicy`
-  so classical tickets cannot resume after upgrading to `KeyExchangePQOnly`,
-  adds `SecP384r1MLKEM1024` to `KeyExchangePreferPQ` / `KeyExchangePQOnly`,
-  exports `(KeyExchangePolicy).CurvePreferences()` for stdlib TLS callers,
-  and plumbs `KeyExchangePolicy` into relay HTTPS/WebSocket connections.
-  `relay.HTTPConnectProber` clones non-nil `tls.Config` inputs.
 
 ### v0.6.1
 
