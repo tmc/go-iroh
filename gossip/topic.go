@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"iter"
+	"net"
+	"net/netip"
 	"slices"
 	"sync"
 	"time"
@@ -306,6 +308,7 @@ func (g *Gossip) Accept(ctx context.Context, conn *iroh.Conn) error {
 	}
 	sender := NewSender(conn, g.maxMessageSize)
 	g.peerSenders[from] = sender
+	g.recordConnAddrLocked(from, conn)
 	g.mu.Unlock()
 
 	h := Handler{
@@ -970,12 +973,59 @@ func (g *Gossip) connect(q *sendQueue, peer PeerID, addr netaddr.EndpointAddr) (
 		return nil, errors.New("gossip: send queue dropped")
 	}
 	g.peerSenders[peer] = sender
+	g.recordConnAddrLocked(peer, conn)
 	q.sender = sender
 	g.mu.Unlock()
 	go func() {
 		_ = g.Accept(conn.Context(), conn)
 	}()
 	return sender, nil
+}
+
+// recordConnAddrLocked caches the authenticated remote socket address of an
+// established connection in learnedAddrs so the peer remains dialable if the
+// connection later drops before a PeerData shuffle arrives. g.mu must be held.
+func (g *Gossip) recordConnAddrLocked(peer PeerID, conn *iroh.Conn) {
+	if conn == nil {
+		return
+	}
+	id := conn.RemoteID()
+	if id.IsZero() || id.Equal(g.ep.ID()) {
+		return
+	}
+	ua, ok := conn.RemoteAddr().(*net.UDPAddr)
+	if !ok || ua == nil {
+		return
+	}
+	ap := ua.AddrPort()
+	if !ap.IsValid() || ap.Addr().IsUnspecified() || ap.Port() == 0 {
+		return
+	}
+	ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
+	if existing, ok := g.peerAddrs[peer]; ok && len(existing.Addrs()) > 0 {
+		return
+	}
+	ipAddr := netaddr.IPAddr{Addr: ap}
+	if existing, ok := g.learnedAddrs[peer]; ok {
+		for _, a := range existing.Addrs() {
+			if a == ipAddr {
+				return
+			}
+		}
+		addrs := append(slices.Clone(existing.Addrs()), ipAddr)
+		if len(addrs) > discoveryAddrCap {
+			addrs = addrs[len(addrs)-discoveryAddrCap:]
+		}
+		g.learnedAddrs[peer] = netaddr.NewEndpointAddr(id).WithAddrs(addrs...)
+		return
+	}
+	if len(g.learnedAddrs) >= discoveryPeerCap {
+		for k := range g.learnedAddrs {
+			delete(g.learnedAddrs, k)
+			break
+		}
+	}
+	g.learnedAddrs[peer] = netaddr.NewEndpointAddr(id).WithIP(ap)
 }
 
 // joinWaiter returns a channel closed on the next neighbor-set change. Callers
