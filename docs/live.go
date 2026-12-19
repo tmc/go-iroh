@@ -599,7 +599,13 @@ func (l *LiveSync) resolvePeer(ctx context.Context, resolver iroh.AddressResolve
 	if resolver == nil || id.IsZero() {
 		return netaddr.EndpointAddr{}, false
 	}
-	for item, err := range resolver.Resolve(ctx, id) {
+	// A resolver may return a nil sequence when it has nothing to report
+	// (iroh.StaticLookup does for an unknown peer).
+	seq := resolver.Resolve(ctx, id)
+	if seq == nil {
+		return netaddr.EndpointAddr{}, false
+	}
+	for item, err := range seq {
 		if err != nil {
 			continue
 		}
