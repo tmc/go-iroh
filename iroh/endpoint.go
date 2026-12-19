@@ -126,9 +126,10 @@ type config struct {
 	bindOpts         BindOpts
 	haveBindAddr     bool
 	disableIP        bool
-	relayMode               relay.Mode
-	minRelayProtocolVersion relay.ProtocolVersion
-	relayProber             relay.Prober
+	relayMode                relay.Mode
+	minRelayProtocolVersion  relay.ProtocolVersion
+	relayProber              relay.Prober
+	disableInitialRelayProbe bool
 	lookup           *AddressLookupServices
 	disableNetReport    bool
 	netReport           netReportRunner
@@ -380,6 +381,30 @@ type RelayProtocolVersion = relay.ProtocolVersion
 func WithMinRelayProtocolVersion(v RelayProtocolVersion) Option {
 	return func(c *config) error {
 		c.minRelayProtocolVersion = v
+		return nil
+	}
+}
+
+// WithInitialRelayProber sets the latency prober used by [Bind]'s background
+// fastest-relay probe when multiple relays are configured. A nil prober uses
+// [relay.HTTPConnectProber]. Calling WithInitialRelayProber re-enables
+// background probing if [WithoutInitialRelayProbe] was set earlier.
+func WithInitialRelayProber(p relay.Prober) Option {
+	return func(c *config) error {
+		c.relayProber = p
+		c.disableInitialRelayProbe = false
+		return nil
+	}
+}
+
+// WithoutInitialRelayProbe disables the background fastest-relay probe started
+// by [Bind] when multiple relays are configured. Without it the home relay
+// stays on the initial bootstrap pick until a net_report lands or the home
+// relay is changed explicitly.
+func WithoutInitialRelayProbe() Option {
+	return func(c *config) error {
+		c.disableInitialRelayProbe = true
+		c.relayProber = nil
 		return nil
 	}
 }
@@ -712,7 +737,6 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 			Proxy:              c.proxy,
 			MinProtocolVersion: c.minRelayProtocolVersion,
 			TLSConfig:          relayTLS,
-			Prober:             c.relayProber,
 		})
 	}
 
@@ -821,7 +845,7 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 		}
 	}
 	ep.addrWatch = watch.NewValueFunc(ep.Addr(), endpointAddrEqual)
-	if ep.relay != nil && len(relayURLs) > 1 && (c.relayProber != nil || (c.netReport == nil && !socket.AllLoopbackRelays(relayURLs))) {
+	if ep.relay != nil && len(relayURLs) > 1 && !c.disableInitialRelayProbe && (c.relayProber != nil || (c.netReport == nil && !socket.AllLoopbackRelays(relayURLs))) {
 		prober := c.relayProber
 		if prober == nil {
 			prober = relay.HTTPConnectProber(relayTLS)

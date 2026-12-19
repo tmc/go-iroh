@@ -1034,7 +1034,11 @@ func TestEndpointApplyNetReportPreferredRelay(t *testing.T) {
 	ctx := context.Background()
 	fallback := relayURL(t, "https://a.relay.example/")
 	preferred := relayURL(t, "https://b.relay.example/")
-	ep, err := Bind(ctx, WithRelayMode(relay.ModeCustom(relay.MapFromURLs(fallback, preferred))))
+	ep, err := Bind(ctx,
+		WithRelayMode(relay.ModeCustom(relay.MapFromURLs(fallback, preferred))),
+		WithoutNetReport(),
+		WithoutInitialRelayProbe(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

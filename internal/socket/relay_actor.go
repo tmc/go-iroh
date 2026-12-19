@@ -179,13 +179,6 @@ type RelayActorConfig struct {
 	// TLSConfig customizes TLS for HTTPS/WebSocket relay connections (for
 	// example, to enforce a KeyExchangePolicy). Nil uses the default TLS config.
 	TLSConfig *tls.Config
-	// Prober measures connect latency for [RelayActor.SelectHomeRelay]. Nil
-	// defaults to [relay.HTTPConnectProber](TLSConfig).
-	Prober relay.Prober
-	// HomeSelectTimeout optionally bounds [RelayActor.SelectHomeRelay] when
-	// probing multiple relays. Zero uses the caller's context deadline or
-	// [relay.Map.Fastest]'s default probe timeout.
-	HomeSelectTimeout time.Duration
 	// dialer overrides the relay dial function. nil uses [defaultRelayDialer].
 	dialer relayDialer
 }
@@ -201,7 +194,6 @@ type RelayActorConfig struct {
 type RelayActor struct {
 	cfg     RelayActorConfig
 	dialer  relayDialer
-	prober  relay.Prober
 	recvCh  chan RelayRecvDatagram
 	sendCh  chan RelaySendItem
 	homeURL *watch.Value[*RelayStatus]
@@ -231,10 +223,6 @@ func NewRelayActor(cfg RelayActorConfig) *RelayActor {
 	if dialer == nil {
 		dialer = defaultRelayDialer
 	}
-	prober := cfg.Prober
-	if prober == nil {
-		prober = relay.HTTPConnectProber(cfg.TLSConfig)
-	}
 	if cfg.Map == nil {
 		cfg.Map = relay.NewMap()
 	} else {
@@ -243,7 +231,6 @@ func NewRelayActor(cfg RelayActorConfig) *RelayActor {
 	return &RelayActor{
 		cfg:     cfg,
 		dialer:  dialer,
-		prober:  prober,
 		recvCh:  make(chan RelayRecvDatagram, relayRecvQueueDepth),
 		sendCh:  make(chan RelaySendItem, relaySendChannelDepth),
 		homeURL: watch.NewValueFunc[*RelayStatus](nil, statusEqual),
@@ -389,78 +376,6 @@ func (a *RelayActor) ReplaceHomeRelay(expected, next netaddr.RelayURL) bool {
 	}
 	a.ensureActiveLocked(next, true)
 	return true
-}
-
-// SelectHomeRelay chooses an initial home relay from the actor's configured
-// map. When multiple relays are configured, it races concurrent latency probes
-// using the configured Prober (bounded by ctx and, when non-zero,
-// HomeSelectTimeout) so the lowest-RTT reachable relay becomes home instead of
-// the first alphabetical URL. If a home relay is already set when selection
-// completes, it is left unchanged. If probing fails or expires, the first
-// configured URL is used as a fallback and the probe error is returned.
-func (a *RelayActor) SelectHomeRelay(ctx context.Context) (netaddr.RelayURL, error) {
-	a.mu.Lock()
-	if a.closed {
-		a.mu.Unlock()
-		return netaddr.RelayURL{}, relay.ErrNoRelays
-	}
-	if !a.home.IsZero() {
-		u := a.home
-		a.mu.Unlock()
-		return u, nil
-	}
-	m := a.cfg.Map.Clone()
-	prober := a.prober
-	timeout := a.cfg.HomeSelectTimeout
-	a.mu.Unlock()
-
-	urls := m.URLs()
-	if len(urls) == 0 {
-		return netaddr.RelayURL{}, relay.ErrNoRelays
-	}
-	if len(urls) == 1 || (a.cfg.Prober == nil && AllLoopbackRelays(urls)) {
-		return a.setHomeRelayIfUnset(urls[0]), nil
-	}
-
-	probeCtx := ctx
-	if timeout > 0 {
-		var cancel context.CancelFunc
-		probeCtx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
-	}
-
-	res, err := m.Fastest(probeCtx, prober)
-	if err != nil {
-		return a.setHomeRelayIfUnset(urls[0]), err
-	}
-	return a.setHomeRelayIfUnset(res.URL), nil
-}
-
-// setHomeRelayIfUnset sets url as home only if no home relay is currently set
-// and the actor is still open. It returns the active home relay URL.
-func (a *RelayActor) setHomeRelayIfUnset(url netaddr.RelayURL) netaddr.RelayURL {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.closed {
-		return netaddr.RelayURL{}
-	}
-	if !a.home.IsZero() {
-		return a.home
-	}
-	if !a.cfg.Map.Contains(url) {
-		if urls := a.cfg.Map.URLs(); len(urls) > 0 {
-			url = urls[0]
-		} else {
-			return netaddr.RelayURL{}
-		}
-	}
-	a.home = url
-	a.homeURL.Set(&RelayStatus{URL: url, State: RelayConnecting})
-	for key, ar := range a.active {
-		ar.setHome(key == url.String())
-	}
-	a.ensureActiveLocked(url, true)
-	return url
 }
 
 // AllLoopbackRelays reports whether every URL targets a loopback address,
