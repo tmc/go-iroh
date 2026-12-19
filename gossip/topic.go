@@ -117,12 +117,27 @@ func WithMaxMessageSize(n int) GossipOption {
 	}
 }
 
+// WithTopicFilter sets a filter that decides, for each peer and topic,
+// whether this node exchanges messages with that peer on the topic. A
+// message from a peer the filter refuses is dropped on receipt, and no
+// message to such a peer is sent, so a refused peer cannot join this
+// node's view of the topic or become its neighbor. It may be called from
+// several goroutines at once, and sometimes with the Gossip's lock held,
+// so it must not call the Gossip. A nil filter allows every peer.
+//
+// The filter controls neighbors only: content a refused peer broadcasts
+// can still arrive through an allowed neighbor that forwards it.
+func WithTopicFilter(allow func(peer key.EndpointID, topic TopicID) bool) GossipOption {
+	return func(g *Gossip) { g.topicFilter = allow }
+}
+
 // Gossip publishes and subscribes to iroh-gossip topics.
 //
 // Register [Gossip.Handler] with an iroh Router under [ALPN].
 type Gossip struct {
 	ep             *iroh.Endpoint
 	maxMessageSize int
+	topicFilter    func(key.EndpointID, TopicID) bool
 
 	mu             sync.Mutex
 	state          *gossipproto.State
@@ -442,6 +457,9 @@ func (g *Gossip) scheduleRejoin(topic TopicID, r *rejoin, delay time.Duration) {
 				rest = append(rest, ev)
 				continue
 			}
+			if !g.allowsPeer(ev.To, ev.Message.Topic) {
+				continue
+			}
 			item := sendItem{msg: ev.Message, generation: r.generation}
 			if _, ok := g.queueLocked(ev.To, item, true); ok {
 				g.metrics.recordSend(ev.Message.Message)
@@ -467,6 +485,9 @@ func (g *Gossip) SubscribeAndJoin(ctx context.Context, topic TopicID, bootstrap 
 }
 
 func (g *Gossip) receive(from key.EndpointID, msg Message) error {
+	if g.topicFilter != nil && !g.topicFilter(from, msg.Topic) {
+		return nil
+	}
 	g.metrics.actorTickRx.Add(1)
 	g.metrics.recordRecv(gossipproto.TopicMessage(msg.Message))
 	g.mu.Lock()
@@ -595,6 +616,9 @@ func (g *Gossip) dispatch(ctx context.Context, events []gossipproto.OutEvent) er
 		g.metrics.actorTickMain.Add(1)
 		switch ev.Kind {
 		case gossipproto.SendMessage:
+			if !g.allowsPeer(ev.To, ev.Message.Topic) {
+				continue
+			}
 			g.metrics.recordSend(ev.Message.Message)
 			if _, qerr := g.enqueue(ctx, ev.To, sendItem{msg: ev.Message}, true); qerr != nil && err == nil {
 				err = qerr
@@ -624,6 +648,16 @@ func (g *Gossip) dispatch(ctx context.Context, events []gossipproto.OutEvent) er
 	}
 	g.finishUnwantedStreams()
 	return err
+}
+
+// allowsPeer reports whether the topic filter lets this node send to peer
+// on topic.
+func (g *Gossip) allowsPeer(peer PeerID, topic TopicID) bool {
+	if g.topicFilter == nil {
+		return true
+	}
+	id, err := endpointFromPeerID(peer)
+	return err == nil && g.topicFilter(id, topic)
 }
 
 // finishUnwantedStreams finishes the stream of every topic that may have an
