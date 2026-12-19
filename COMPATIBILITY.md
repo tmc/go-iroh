@@ -4,7 +4,7 @@ go-iroh is an independent Go implementation of iroh wire v1. This matrix records
 
 Go-client↔Go-relay pairings contain no Rust peer, so they are outside this matrix's scope; that path is covered by the standard test suite.
 
-Generated from commit `c38a6aa17021ab96048b02737a78e4f1f758585c` at 2026-12-05T06:12:24Z. A pass requires a recorded Rust process and binary digest; setup errors, unsupported cells, and untested cells never count as passes.
+Generated from commit `74eca06d5ee286a75a9494bb6e65ef92cbfd5a52` at 2026-12-07T05:59:41Z. A pass requires a recorded Rust process and binary digest; setup errors, unsupported cells, and untested cells never count as passes.
 
 ## How to read this table
 
@@ -46,7 +46,9 @@ Matrix cells reference the **Peers** table below. Each peer entry records the Ru
 | handshake/close-semantics | stable | Rust test driver | pass [1] | pass [2] |
 | handshake/datagrams | stable | Rust test driver | pass [1] | pass [2] |
 | handshake/go-client-rust-server | stable | upstream CLI | pass [5] | pass [6] |
+| handshake/pq-fallback | stable | Rust test driver | pass [1] | pass [2] |
 | handshake/pq-only | stable | Rust test driver | pass [1] | pass [2] |
+| handshake/pq-two-packet-refusal | stable | Rust test driver | pass [1] | pass [2] |
 | handshake/prefer-pq | stable | Rust test driver | pass [1] | pass [2] |
 | handshake/remote-info | stable | Rust test driver | pass [1] | pass [2] |
 | handshake/rust-client-go-server | stable | upstream CLI | pass [5] | pass [6] |
@@ -83,12 +85,12 @@ Every scenario is measured against every released pin.
 |---:|---|---|---|
 | [1] | rust-driver | 1.5 (1.5.0) | `09f75132bbfe487877af3012e32342cf7ca1c0acd15991c9595612e2cd2e06b2` |
 | [2] | rust-driver | 1.6 (1.6.0) | `0df08c04488837bad4ca39f3c5d8151fdd03a9ec8f15b50566797f3c1eccdc86` |
-| [3] | iroh-dns-server | 1.5 (1.5.0) | `4a25a772c6da4680c4fbee9cb2d134308ddc627975f2470f2fe68bb3d7dc1128` |
-| [4] | iroh-dns-server | 1.6 (1.6.0) | `cf096f33d15eb4e7804eecc64201d74881db38b27b5bbcabd6bc6d27454b3ca1` |
-| [5] | iroh-doctor (*) | 1.5 (1.5.0) | `ec709af7c8b3a7c9c713bfa28c67d0ae4466f2434b7103f1ee5c875f97251f35` |
-| [6] | iroh-doctor (*) | 1.6 (1.6.0) | `e06e7c4fd65a99c9bb97c5448d341aabfeb32e5037a699992140b9b25553b227` |
-| [7] | iroh-relay | 1.5 (1.5.0) | `8153e31b9166c3db39a5c1172831e6630165d7b71b02e2d196d02087d5797d0f` |
-| [8] | iroh-relay | 1.6 (1.6.0) | `e64e004800aa4a69570612100b8ecef0d794da7692aef6610b042bdf234f8f8b` |
+| [3] | iroh-dns-server | 1.5 (1.5.0) | `1e9adf8d3e4fb8601ce2f7b1d39d5754989d522831e3f1fc9dd7f3a5e1060d44` |
+| [4] | iroh-dns-server | 1.6 (1.6.0) | `aa6355eca1213026166798c319501aef7f7555a363ae3766dc317c89be32e6d6` |
+| [5] | iroh-doctor (*) | 1.5 (1.5.0) | `c26804e298416387b5e1b0e1656bbd680a23c41e109e550ad1012dc49cc941e0` |
+| [6] | iroh-doctor (*) | 1.6 (1.6.0) | `ea7c4895f2a2a56c8b3ded1f28d7632520e57d0309f4fcc7536f08b46adb5d60` |
+| [7] | iroh-relay | 1.5 (1.5.0) | `1298eca7f41f9b195f03f93845855c1224fcfec9e5237d151ee5057450cc2535` |
+| [8] | iroh-relay | 1.6 (1.6.0) | `6ad8add4b997877efb69a70dfc21cc9620e2abda05c14e71321cc4708caa7afc` |
 
 * **iroh-doctor provenance.** Upstream has shipped no iroh-doctor release for the 1.2–1.6 trains. The pin is iroh-doctor 0.101.0, whose manifest declares `iroh = "1.0.0"` and is caret-resolved up to 1.6.0, so upstream does not itself publish or test this pairing; the matrix measures it, upstream does not endorse it. Building it against 1.2.0 and later also needs one additive line in iroh-doctor's own manifest, declaring tokio's `rt-multi-thread` feature that its `Builder::new_multi_thread` call already requires and that the iroh 1.0.x dependency graph supplied incidentally through `hickory-net`, which iroh 1.2.0 and later no longer use. No iroh source is modified, and the feature is already present in the committed lock, so the `--locked` build resolves identically; the build gate in `images/iroh-*/Dockerfile` fails if that edit is not exactly one line.
 
@@ -111,7 +113,9 @@ Every scenario is measured against every released pin.
 | handshake/close-semantics | Go closes a connection to the Rust test driver with application code 42 and reason bye, and a pass proves that the Rust peer observes both values. |
 | handshake/datagrams | Go and the Rust test driver exchange QUIC datagrams in both directions, and a pass proves compatible datagram framing and acknowledgement behavior. |
 | handshake/go-client-rust-server | A Go client runs the doctor send, receive, and echo exchange against an upstream Rust server, and a pass proves compatible identity, ALPN, QUIC, and stream behavior. |
+| handshake/pq-fallback | Go and Rust peers test all four PreferPQ <-> Classical role/policy combinations, and a pass proves clean fallback to X25519 across the multi-packet ClientHello rollout path. |
 | handshake/pq-only | Go and Rust peers exchange data in both directions under a PQ-only policy, and a pass proves X25519MLKEM768 negotiation plus NoKxGroupsInCommon refusal of classical-only peers. |
+| handshake/pq-two-packet-refusal | A Go server rejects incompatible PQ and classical handshakes from the Rust test driver — including two-packet X25519MLKEM768 ClientHellos against a classical-only policy or cleared ALPN list — and a pass proves prompt alert delivery without hanging (noq#892 / devlanes#338). |
 | handshake/prefer-pq | Go and Rust peers exchange data in both directions while preferring post-quantum key exchange, and a pass proves that both negotiate X25519MLKEM768. |
 | handshake/remote-info | Go and the Rust test driver exchange an authenticated stream and record peer addressing, and a pass proves that Go reports the Rust endpoint ID and a direct address. |
 | handshake/rust-client-go-server | An upstream Rust client runs the doctor send, receive, and echo exchange against a Go server, and a pass proves compatible identity, ALPN, QUIC, and stream behavior. |
@@ -156,6 +160,15 @@ See the [harness README](https://github.com/tmc/go-iroh/blob/compat-harness/iroh
 
 This hand-written appendix records API and wire changes the matrix cannot
 show. Report generation preserves it.
+
+### v0.6.2 (unreleased)
+
+- `iroh` isolates cached TLS 1.3 0-RTT session tickets by `KeyExchangePolicy`
+  so classical tickets cannot resume after upgrading to `KeyExchangePQOnly`,
+  adds `SecP384r1MLKEM1024` to `KeyExchangePreferPQ` / `KeyExchangePQOnly`,
+  exports `(KeyExchangePolicy).CurvePreferences()` for stdlib TLS callers,
+  and plumbs `KeyExchangePolicy` into relay HTTPS/WebSocket connections.
+  `relay.HTTPConnectProber` clones non-nil `tls.Config` inputs.
 
 ### v0.6.1
 
