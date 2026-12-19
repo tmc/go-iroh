@@ -17,6 +17,7 @@ func TestKeyExchangePolicyNegotiation(t *testing.T) {
 		policy KeyExchangePolicy
 		group  string
 	}{
+		{name: "default", policy: KeyExchangeDefault, group: "X25519MLKEM768"},
 		{name: "classical", policy: KeyExchangeClassical, group: "X25519"},
 		{name: "prefer pq", policy: KeyExchangePreferPQ, group: "X25519MLKEM768"},
 		{name: "pq only", policy: KeyExchangePQOnly, group: "X25519MLKEM768"},
@@ -136,5 +137,112 @@ func TestWithKeyExchangePolicyRejectsInvalidValue(t *testing.T) {
 	defer cancel()
 	if _, err := Bind(ctx, WithKeyExchangePolicy(KeyExchangePolicy(255))); err == nil {
 		t.Fatal("Bind accepted invalid key exchange policy")
+	}
+}
+
+// TestTwoPacketPQClientHelloRejectedPromptly verifies that a dialer sending a
+// two-packet hybrid post-quantum ClientHello (X25519MLKEM768) receives a prompt
+// rejection rather than hanging until timeout (compare n0-computer/noq#892 and
+// devlanes-run/devlanes#338).
+func TestTwoPacketPQClientHelloRejectedPromptly(t *testing.T) {
+	tests := []struct {
+		name      string
+		allowPost bool
+		setup     func(t *testing.T, ctx context.Context) *Endpoint
+	}{
+		{
+			name: "alpn_mismatch",
+			setup: func(t *testing.T, ctx context.Context) *Endpoint {
+				ep, err := Bind(ctx,
+					WithALPNs("iroh-other/0"),
+					WithBindAddr(netip.MustParseAddrPort("127.0.0.1:0")),
+					WithKeyExchangePolicy(KeyExchangePreferPQ),
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return ep
+			},
+		},
+		{
+			name: "empty_alpns_after_stop",
+			setup: func(t *testing.T, ctx context.Context) *Endpoint {
+				ep, err := Bind(ctx,
+					WithALPNs("iroh-kx-test/0"),
+					WithBindAddr(netip.MustParseAddrPort("127.0.0.1:0")),
+					WithKeyExchangePolicy(KeyExchangePreferPQ),
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := ep.SetALPNs(nil); err != nil {
+					t.Fatalf("SetALPNs(nil): %v", err)
+				}
+				return ep
+			},
+		},
+		{
+			name:      "incoming_refuse",
+			allowPost: true,
+			setup: func(t *testing.T, ctx context.Context) *Endpoint {
+				ep, err := Bind(ctx,
+					WithALPNs("iroh-kx-test/0"),
+					WithBindAddr(netip.MustParseAddrPort("127.0.0.1:0")),
+					WithKeyExchangePolicy(KeyExchangePreferPQ),
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+				go func() {
+					inc, err := ep.AcceptIncoming(ctx)
+					if err == nil {
+						inc.Refuse()
+					}
+				}()
+				return ep
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+
+			server := tt.setup(t, ctx)
+			defer server.Shutdown(context.Background())
+
+			client, err := Bind(ctx,
+				WithBindAddr(netip.MustParseAddrPort("127.0.0.1:0")),
+				WithKeyExchangePolicy(KeyExchangePQOnly),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Shutdown(context.Background())
+
+			addr := netaddr.NewEndpointAddr(server.ID()).WithIP(server.LocalAddr())
+			start := time.Now()
+			conn, err := client.Connect(ctx, addr, "iroh-kx-test/0")
+			if err == nil {
+				defer conn.Close()
+				if !tt.allowPost {
+					t.Fatal("Connect unexpectedly succeeded")
+				}
+				select {
+				case <-conn.Context().Done():
+				case <-time.After(1 * time.Second):
+					t.Fatal("refused connection stayed open > 1s")
+				}
+				return
+			}
+			elapsed := time.Since(start)
+			if errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("Connect hung until timeout (%v): %v", elapsed, err)
+			}
+			if elapsed > 1*time.Second {
+				t.Fatalf("Connect took %v to fail (want prompt rejection < 1s): %v", elapsed, err)
+			}
+		})
 	}
 }
