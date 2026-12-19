@@ -129,6 +129,12 @@ func (t *RelayTransport) SendBatch(m RelayMappedAddr, p []byte, segSize int) boo
 // [RelayActor.SetHomeRelay].
 func (t *RelayTransport) SetHomeRelay(url netaddr.RelayURL) { t.actor.SetHomeRelay(url) }
 
+// ReplaceHomeRelay switches the home relay from expected to next if expected is
+// still active and next is still configured. See [RelayActor.ReplaceHomeRelay].
+func (t *RelayTransport) ReplaceHomeRelay(expected, next netaddr.RelayURL) bool {
+	return t.actor.ReplaceHomeRelay(expected, next)
+}
+
 // InsertRelay adds or replaces a relay config in the underlying actor.
 func (t *RelayTransport) InsertRelay(url netaddr.RelayURL, cfg relay.Config) (relay.Config, bool) {
 	return t.actor.InsertRelay(url, cfg)

@@ -143,21 +143,80 @@ func (m *Map) PreferNearest(ctx context.Context, prober Prober) (*Map, error) {
 	return NewMap(c), nil
 }
 
-// HTTPConnectProber returns a Prober that measures the time to establish a TLS
-// connection to a relay's HTTPS endpoint. It reflects the real connect cost a
-// relay client pays, which is dominated by round-trip latency to the relay, and
-// is cheaper than a full net-report probe.
+// Fastest probes every relay in m concurrently using prober and returns the
+// first reachable relay to respond, cancelling the remaining probes immediately.
+//
+// Unlike [Map.Nearest], which waits for every relay to finish or time out,
+// Fastest bounds selection to the latency of the quickest reachable relay. It
+// returns [ErrNoRelays] if the map is empty or every relay fails, or the probe
+// context's error ([context.Canceled] or [context.DeadlineExceeded]) if ctx or
+// the default probe timeout expires first. If prober is nil,
+// [HTTPConnectProber] is used.
+func (m *Map) Fastest(ctx context.Context, prober Prober) (RelayLatency, error) {
+	if prober == nil {
+		prober = HTTPConnectProber(nil)
+	}
+	urls := m.URLs()
+	if len(urls) == 0 {
+		return RelayLatency{}, ErrNoRelays
+	}
+
+	var probeCtx context.Context
+	var cancel context.CancelFunc
+	if _, ok := ctx.Deadline(); ok {
+		probeCtx, cancel = context.WithCancel(ctx)
+	} else {
+		probeCtx, cancel = context.WithTimeout(ctx, defaultProbeTimeout)
+	}
+	defer cancel()
+
+	ch := make(chan RelayLatency, len(urls))
+	for _, u := range urls {
+		go func(u netaddr.RelayURL) {
+			d, err := prober(probeCtx, u)
+			ch <- RelayLatency{URL: u, Latency: d, Err: err}
+		}(u)
+	}
+
+	remaining := len(urls)
+	for remaining > 0 {
+		select {
+		case res := <-ch:
+			remaining--
+			if res.Err == nil {
+				cancel()
+				return res, nil
+			}
+		case <-probeCtx.Done():
+			return RelayLatency{}, probeCtx.Err()
+		}
+	}
+	if err := probeCtx.Err(); err != nil {
+		return RelayLatency{}, err
+	}
+	return RelayLatency{}, ErrNoRelays
+}
+
+// HTTPConnectProber returns a Prober that measures the time to establish a
+// connection to a relay's HTTP/HTTPS endpoint (TCP + TLS handshake for https,
+// TCP connect for http). It reflects the real connect cost a relay client pays,
+// which is dominated by round-trip latency to the relay, and is cheaper than a
+// full net-report probe.
 //
 // tlsConfig, if non-nil, overrides the TLS configuration (used in tests to skip
 // verification against a local relay). A relay URL without an explicit port uses
-// 443.
+// 443 for https and 80 for http.
 func HTTPConnectProber(tlsConfig *tls.Config) Prober {
 	return func(ctx context.Context, u netaddr.RelayURL) (time.Duration, error) {
 		host := u.Host()
 		if host == "" {
 			return 0, errors.New("relay: probe url has no host")
 		}
+		isHTTP := u.URL().Scheme == "http"
 		port := "443"
+		if isHTTP {
+			port = "80"
+		}
 		if p := u.URL().Port(); p != "" {
 			port = p
 		}
@@ -170,6 +229,10 @@ func HTTPConnectProber(tlsConfig *tls.Config) Prober {
 			return 0, err
 		}
 		defer raw.Close()
+
+		if isHTTP {
+			return time.Since(start), nil
+		}
 
 		var cfg *tls.Config
 		if tlsConfig == nil {

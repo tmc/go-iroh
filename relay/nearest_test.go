@@ -3,6 +3,9 @@ package relay
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -184,5 +187,122 @@ func TestPreferNearestReducesMap(t *testing.T) {
 	// Original map is unchanged.
 	if m.Len() != 2 {
 		t.Errorf("source map mutated: len = %d, want 2", m.Len())
+	}
+}
+
+func TestFastestPicksFirstReachableAndCancelsSlow(t *testing.T) {
+	// Deterministic channel-driven race: aps1-1 (alphabetically first) blocks
+	// until context cancellation, while usw1-1 completes immediately.
+	m := MapFromURLs(
+		testURL(t, "https://aps1-1.relay.example."),
+		testURL(t, "https://euc1-1.relay.example."),
+		testURL(t, "https://usw1-1.relay.example."),
+	)
+	var canceled atomic.Int32
+	slowDone := make(chan struct{}, 2)
+	prober := func(ctx context.Context, u netaddr.RelayURL) (time.Duration, error) {
+		if u.Host() == "usw1-1.relay.example." {
+			return 42 * time.Millisecond, nil
+		}
+		<-ctx.Done()
+		canceled.Add(1)
+		slowDone <- struct{}{}
+		return 0, ctx.Err()
+	}
+
+	got, err := m.Fastest(context.Background(), prober)
+	if err != nil {
+		t.Fatalf("Fastest: %v", err)
+	}
+	if want := "usw1-1.relay.example."; got.URL.Host() != want {
+		t.Errorf("Fastest URL = %s, want %s", got.URL, want)
+	}
+	if got.Latency != 42*time.Millisecond {
+		t.Errorf("Fastest Latency = %v, want 42ms", got.Latency)
+	}
+
+	// Verify both slow probes observed prompt cancellation.
+	deadline := time.After(2 * time.Second)
+	for range 2 {
+		select {
+		case <-slowDone:
+		case <-deadline:
+			t.Fatalf("slow probes not canceled: got %d/2", canceled.Load())
+		}
+	}
+}
+
+func TestFastestSkipsErrors(t *testing.T) {
+	m := MapFromURLs(
+		testURL(t, "https://aps1-1.relay.example."),
+		testURL(t, "https://usw1-1.relay.example."),
+	)
+	gate := make(chan struct{})
+	prober := func(ctx context.Context, u netaddr.RelayURL) (time.Duration, error) {
+		if u.Host() == "aps1-1.relay.example." {
+			close(gate)
+			return 0, errors.New("connection refused")
+		}
+		<-gate
+		return 55 * time.Millisecond, nil
+	}
+
+	got, err := m.Fastest(context.Background(), prober)
+	if err != nil {
+		t.Fatalf("Fastest: %v", err)
+	}
+	if want := "usw1-1.relay.example."; got.URL.Host() != want {
+		t.Errorf("Fastest = %s, want %s", got.URL, want)
+	}
+}
+
+func TestFastestAllUnreachableAndExpired(t *testing.T) {
+	m := MapFromURLs(
+		testURL(t, "https://aps1-1.relay.example."),
+		testURL(t, "https://usw1-1.relay.example."),
+	)
+	if _, err := m.Fastest(context.Background(), fakeProber(nil, map[string]bool{
+		"aps1-1.relay.example.": true,
+		"usw1-1.relay.example.": true,
+	})); !errors.Is(err, ErrNoRelays) {
+		t.Errorf("Fastest all-fail err = %v, want ErrNoRelays", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := m.Fastest(ctx, func(ctx context.Context, _ netaddr.RelayURL) (time.Duration, error) {
+		<-ctx.Done()
+		return 0, ctx.Err()
+	}); !errors.Is(err, context.Canceled) {
+		t.Errorf("Fastest canceled err = %v, want context.Canceled", err)
+	}
+
+	dctx, dcancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer dcancel()
+	if _, err := m.Fastest(dctx, func(ctx context.Context, _ netaddr.RelayURL) (time.Duration, error) {
+		<-ctx.Done()
+		return 0, ctx.Err()
+	}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Fastest deadline err = %v, want context.DeadlineExceeded", err)
+	}
+
+	if _, err := NewMap().Fastest(context.Background(), fakeProber(nil, nil)); !errors.Is(err, ErrNoRelays) {
+		t.Errorf("Fastest empty map err = %v, want ErrNoRelays", err)
+	}
+}
+
+func TestHTTPConnectProberHTTP(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+
+	u := testURL(t, ts.URL)
+	d, err := HTTPConnectProber(nil)(context.Background(), u)
+	if err != nil {
+		t.Fatalf("HTTPConnectProber(http): %v", err)
+	}
+	if d < 0 {
+		t.Errorf("negative latency: %v", d)
 	}
 }

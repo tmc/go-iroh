@@ -566,3 +566,215 @@ func TestActorMinProtocolVersionAndIncompatibleStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestRelayActorSelectHomeRelayPicksFastestOverAlphabetical(t *testing.T) {
+	aps, _ := netaddr.ParseRelayURL("https://aps1-1.relay.example.")
+	usw, _ := netaddr.ParseRelayURL("https://usw1-1.relay.example.")
+	m := relay.MapFromURLs(aps, usw)
+
+	apsCanceled := make(chan struct{}, 1)
+	dialed := make(chan netaddr.RelayURL, 4)
+
+	sk, _ := key.GenerateSecretKey()
+	a := NewRelayActor(RelayActorConfig{
+		SecretKey:         sk,
+		Map:               m,
+		HomeSelectTimeout: 2 * time.Second,
+		Prober: func(ctx context.Context, u netaddr.RelayURL) (time.Duration, error) {
+			if u.Equal(usw) {
+				return 35 * time.Millisecond, nil
+			}
+			<-ctx.Done()
+			apsCanceled <- struct{}{}
+			return 0, ctx.Err()
+		},
+		dialer: func(ctx context.Context, u netaddr.RelayURL, _ relayclient.Options) (relayClient, error) {
+			dialed <- u
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go a.Run(ctx)
+
+	got, err := a.SelectHomeRelay(ctx)
+	if err != nil {
+		t.Fatalf("SelectHomeRelay: %v", err)
+	}
+	if !got.Equal(usw) {
+		t.Fatalf("SelectHomeRelay = %v, want %v (not alphabetical %v)", got, usw, aps)
+	}
+	if st := a.HomeRelayStatus().Current(); st == nil || !st.URL.Equal(usw) {
+		t.Fatalf("HomeRelayStatus = %v, want %v", st, usw)
+	}
+	select {
+	case <-apsCanceled:
+	case <-ctx.Done():
+		t.Fatal("slow aps1-1 probe was not canceled after usw1-1 won")
+	}
+	select {
+	case u := <-dialed:
+		if !u.Equal(usw) {
+			t.Fatalf("dialed %v, want %v", u, usw)
+		}
+	case <-ctx.Done():
+		t.Fatal("home relay was never dialed")
+	}
+}
+
+func TestRelayActorSelectHomeRelaySingleRelaySkipsProbe(t *testing.T) {
+	usw, _ := netaddr.ParseRelayURL("https://usw1-1.relay.example.")
+	var probed atomic.Int32
+	sk, _ := key.GenerateSecretKey()
+	a := NewRelayActor(RelayActorConfig{
+		SecretKey: sk,
+		Map:       relay.MapFromURLs(usw),
+		Prober: func(_ context.Context, _ netaddr.RelayURL) (time.Duration, error) {
+			probed.Add(1)
+			return 0, errors.New("should not be called")
+		},
+		dialer: func(ctx context.Context, _ netaddr.RelayURL, _ relayclient.Options) (relayClient, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go a.Run(ctx)
+
+	got, err := a.SelectHomeRelay(ctx)
+	if err != nil {
+		t.Fatalf("SelectHomeRelay(single): %v", err)
+	}
+	if !got.Equal(usw) {
+		t.Fatalf("SelectHomeRelay(single) = %v, want %v", got, usw)
+	}
+	if probed.Load() != 0 {
+		t.Fatalf("Prober called %d times for single-relay map, want 0", probed.Load())
+	}
+}
+
+func TestRelayActorSelectHomeRelayFallbackAndPreservesExplicitHome(t *testing.T) {
+	aps, _ := netaddr.ParseRelayURL("https://aps1-1.relay.example.")
+	usw, _ := netaddr.ParseRelayURL("https://usw1-1.relay.example.")
+	sk, _ := key.GenerateSecretKey()
+
+	// Fallback to first sorted URL when all probes fail.
+	a1 := NewRelayActor(RelayActorConfig{
+		SecretKey: sk,
+		Map:       relay.MapFromURLs(aps, usw),
+		Prober: func(_ context.Context, _ netaddr.RelayURL) (time.Duration, error) {
+			return 0, errors.New("offline")
+		},
+		dialer: func(ctx context.Context, _ netaddr.RelayURL, _ relayclient.Options) (relayClient, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go a1.Run(ctx)
+
+	got, err := a1.SelectHomeRelay(ctx)
+	if !errors.Is(err, relay.ErrNoRelays) {
+		t.Fatalf("SelectHomeRelay all-fail err = %v, want ErrNoRelays", err)
+	}
+	if !got.Equal(aps) {
+		t.Fatalf("fallback home = %v, want %v", got, aps)
+	}
+
+	// Expiry returns ctx.Err(), not ErrNoRelays.
+	aExpired := NewRelayActor(RelayActorConfig{
+		SecretKey: sk,
+		Map:       relay.MapFromURLs(aps, usw),
+		Prober: func(ctx context.Context, _ netaddr.RelayURL) (time.Duration, error) {
+			<-ctx.Done()
+			return 0, ctx.Err()
+		},
+		dialer: func(ctx context.Context, _ netaddr.RelayURL, _ relayclient.Options) (relayClient, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	})
+	go aExpired.Run(ctx)
+	expiredCtx, expiredCancel := context.WithDeadline(ctx, time.Now().Add(-time.Second))
+	defer expiredCancel()
+	if _, err := aExpired.SelectHomeRelay(expiredCtx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("SelectHomeRelay expired err = %v, want context.DeadlineExceeded", err)
+	}
+
+	// Preserves explicit SetHomeRelay called while probe is in flight.
+	inProbe := make(chan struct{}, 2)
+	release := make(chan struct{})
+	a2 := NewRelayActor(RelayActorConfig{
+		SecretKey:         sk,
+		Map:               relay.MapFromURLs(aps, usw),
+		HomeSelectTimeout: 2 * time.Second,
+		Prober: func(ctx context.Context, u netaddr.RelayURL) (time.Duration, error) {
+			inProbe <- struct{}{}
+			<-release
+			if u.Equal(aps) {
+				return 10 * time.Millisecond, nil
+			}
+			return 0, errors.New("slow")
+		},
+		dialer: func(ctx context.Context, _ netaddr.RelayURL, _ relayclient.Options) (relayClient, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	})
+	go a2.Run(ctx)
+
+	done := make(chan netaddr.RelayURL, 1)
+	go func() {
+		u, _ := a2.SelectHomeRelay(ctx)
+		done <- u
+	}()
+	<-inProbe
+	a2.SetHomeRelay(usw)
+	close(release)
+
+	if u := <-done; !u.Equal(usw) {
+		t.Fatalf("SelectHomeRelay overwrote explicit home: got %v, want %v", u, usw)
+	}
+	if st := a2.HomeRelayStatus().Current(); st == nil || !st.URL.Equal(usw) {
+		t.Fatalf("HomeRelayStatus = %v, want %v", st, usw)
+	}
+}
+
+func TestRelayActorReplaceHomeRelay(t *testing.T) {
+	aps, _ := netaddr.ParseRelayURL("https://aps1-1.relay.example.")
+	euc, _ := netaddr.ParseRelayURL("https://euc1-1.relay.example.")
+	usw, _ := netaddr.ParseRelayURL("https://usw1-1.relay.example.")
+	sk, _ := key.GenerateSecretKey()
+
+	a := NewRelayActor(RelayActorConfig{
+		SecretKey: sk,
+		Map:       relay.MapFromURLs(aps, euc, usw),
+		dialer: func(ctx context.Context, _ netaddr.RelayURL, _ relayclient.Options) (relayClient, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	go a.Run(ctx)
+
+	a.SetHomeRelay(aps)
+	if !a.ReplaceHomeRelay(aps, usw) {
+		t.Fatal("ReplaceHomeRelay(aps, usw) = false, want true")
+	}
+	if st := a.HomeRelayStatus().Current(); st == nil || !st.URL.Equal(usw) {
+		t.Fatalf("HomeRelayStatus = %v, want %v", st, usw)
+	}
+	// Expected no longer matches current home.
+	if a.ReplaceHomeRelay(aps, euc) {
+		t.Fatal("ReplaceHomeRelay(aps, euc) = true when home is usw, want false")
+	}
+	// Removed target cannot become home.
+	a.RemoveRelay(euc)
+	if a.ReplaceHomeRelay(usw, euc) {
+		t.Fatal("ReplaceHomeRelay(usw, removed) = true, want false")
+	}
+}

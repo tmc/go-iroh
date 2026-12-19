@@ -96,6 +96,7 @@ type Endpoint struct {
 	netChangeCh         chan struct{}
 	netReport           netReportRunner
 	lastReport         *NetReport
+	probeDone          chan struct{}
 	nextStable         uint64
 	stableIDs          map[*quic.Conn]uint64
 	// lastGood records, per remote, the path whose handshake last completed,
@@ -127,6 +128,7 @@ type config struct {
 	disableIP        bool
 	relayMode               relay.Mode
 	minRelayProtocolVersion relay.ProtocolVersion
+	relayProber             relay.Prober
 	lookup           *AddressLookupServices
 	disableNetReport    bool
 	netReport           netReportRunner
@@ -695,9 +697,9 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 	sock := socket.NewSocket()
 
 	var relayActor *socket.RelayActor
+	var relayTLS *stdtls.Config
 	relayMap := c.relayMode.Map()
 	if !relayMap.IsEmpty() {
-		var relayTLS *stdtls.Config
 		if curves := c.keyExchange.CurvePreferences(); len(curves) > 0 {
 			relayTLS = &stdtls.Config{
 				MinVersion:       stdtls.VersionTLS13,
@@ -710,6 +712,7 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 			Proxy:              c.proxy,
 			MinProtocolVersion: c.minRelayProtocolVersion,
 			TLSConfig:          relayTLS,
+			Prober:             c.relayProber,
 		})
 	}
 
@@ -793,15 +796,18 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 		return err == nil
 	})
 
-	// Select an initial home relay so relay connectivity starts before the first
-	// net_report finishes. This pick is the relay map's order, not a latency
-	// measurement; applyNetReport replaces it with net_report's preferred relay
-	// once one is available. [Endpoint.NetReport] reporting false means no
-	// measurement has landed yet and the home relay is still this bootstrap
-	// choice.
+	// Select an initial home relay immediately so Bind never blocks on
+	// network probes. This bootstrap pick is the relay map's order, not a
+	// latency measurement; when multiple relays are configured, a background
+	// probe races for the fastest reachable relay and switches away from the
+	// bootstrap pick only if it is still active and no net_report has landed.
+	var bootstrapRelay netaddr.RelayURL
+	var relayURLs []netaddr.RelayURL
 	if ep.relay != nil {
-		if urls := relayMap.URLs(); len(urls) > 0 {
-			ep.relay.SetHomeRelay(urls[0])
+		relayURLs = relayMap.URLs()
+		if len(relayURLs) > 0 {
+			bootstrapRelay = relayURLs[0]
+			ep.relay.SetHomeRelay(bootstrapRelay)
 		}
 	}
 
@@ -815,6 +821,14 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 		}
 	}
 	ep.addrWatch = watch.NewValueFunc(ep.Addr(), endpointAddrEqual)
+	if ep.relay != nil && len(relayURLs) > 1 && (c.relayProber != nil || (c.netReport == nil && !socket.AllLoopbackRelays(relayURLs))) {
+		prober := c.relayProber
+		if prober == nil {
+			prober = relay.HTTPConnectProber(relayTLS)
+		}
+		ep.probeDone = make(chan struct{})
+		go ep.probeInitialHomeRelay(serveCtx, relayMap.Clone(), bootstrapRelay, prober)
+	}
 	if ep.netReport != nil {
 		go ep.runNetReport(serveCtx, c.netReportEvery)
 	}
@@ -822,6 +836,29 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 		go ep.runNATPMP(serveCtx, c.natPMPGateway, c.natPMPPort)
 	}
 	return ep, nil
+}
+
+// probeInitialHomeRelay races concurrent latency probes in the background
+// after Bind sets the bootstrap home relay. It switches away from bootstrap
+// only if no net_report has landed yet and the home relay is still bootstrap.
+func (e *Endpoint) probeInitialHomeRelay(ctx context.Context, m *relay.Map, bootstrap netaddr.RelayURL, prober relay.Prober) {
+	defer close(e.probeDone)
+	res, err := m.Fastest(ctx, prober)
+	if err != nil || res.URL.Equal(bootstrap) {
+		return
+	}
+	e.mu.Lock()
+	switched := false
+	if e.lastReport == nil {
+		switched = e.relay.ReplaceHomeRelay(bootstrap, res.URL)
+		if switched {
+			e.updateAddrWatchLocked()
+		}
+	}
+	e.mu.Unlock()
+	if switched && e.magic != nil {
+		e.magic.RecordRelayHomeChange()
+	}
 }
 
 func (e *Endpoint) setSourceAddressValidation(f func(net.Addr) bool) {
