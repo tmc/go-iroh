@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"net"
 	"net/netip"
 	"slices"
 	"sync"
@@ -982,9 +981,10 @@ func (g *Gossip) connect(q *sendQueue, peer PeerID, addr netaddr.EndpointAddr) (
 	return sender, nil
 }
 
-// recordConnAddrLocked caches the authenticated remote socket address of an
-// established connection in learnedAddrs so the peer remains dialable if the
-// connection later drops before a PeerData shuffle arrives. g.mu must be held.
+// recordConnAddrLocked caches the validated transport addresses of an
+// established connection from conn.Paths() in learnedAddrs so the peer remains
+// dialable on both direct UDP and relay paths if the connection later drops
+// before a PeerData shuffle arrives. g.mu must be held.
 func (g *Gossip) recordConnAddrLocked(peer PeerID, conn *iroh.Conn) {
 	if conn == nil {
 		return
@@ -993,30 +993,47 @@ func (g *Gossip) recordConnAddrLocked(peer PeerID, conn *iroh.Conn) {
 	if id.IsZero() || id.Equal(g.ep.ID()) {
 		return
 	}
-	ua, ok := conn.RemoteAddr().(*net.UDPAddr)
-	if !ok || ua == nil {
-		return
-	}
-	ap := ua.AddrPort()
-	if !ap.IsValid() || ap.Addr().IsUnspecified() || ap.Port() == 0 {
-		return
-	}
-	ap = netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())
 	if existing, ok := g.peerAddrs[peer]; ok && len(existing.Addrs()) > 0 {
 		return
 	}
-	ipAddr := netaddr.IPAddr{Addr: ap}
-	if existing, ok := g.learnedAddrs[peer]; ok {
-		for _, a := range existing.Addrs() {
-			if a == ipAddr {
-				return
+	var addrs []netaddr.TransportAddr
+	for _, p := range conn.Paths() {
+		if !p.Validated || !p.HasAddr {
+			continue
+		}
+		switch a := p.Addr.(type) {
+		case netaddr.IPAddr:
+			ap := a.Addr
+			if !ap.IsValid() || ap.Addr().IsUnspecified() || ap.Port() == 0 {
+				continue
 			}
+			addrs = append(addrs, netaddr.IPAddr{Addr: netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())})
+		case netaddr.RelayAddr:
+			if a.URL.String() == "" {
+				continue
+			}
+			addrs = append(addrs, a)
 		}
-		addrs := append(slices.Clone(existing.Addrs()), ipAddr)
-		if len(addrs) > discoveryAddrCap {
-			addrs = addrs[len(addrs)-discoveryAddrCap:]
+	}
+	if len(addrs) == 0 {
+		return
+	}
+	if existing, ok := g.learnedAddrs[peer]; ok {
+		merged := slices.Clone(existing.Addrs())
+		added := false
+		for _, cand := range addrs {
+			if len(merged) >= discoveryAddrCap {
+				break
+			}
+			if slices.Contains(merged, cand) {
+				continue
+			}
+			merged = append(merged, cand)
+			added = true
 		}
-		g.learnedAddrs[peer] = netaddr.NewEndpointAddr(id).WithAddrs(addrs...)
+		if added {
+			g.learnedAddrs[peer] = netaddr.NewEndpointAddr(id).WithAddrs(merged...)
+		}
 		return
 	}
 	if len(g.learnedAddrs) >= discoveryPeerCap {
@@ -1025,7 +1042,10 @@ func (g *Gossip) recordConnAddrLocked(peer PeerID, conn *iroh.Conn) {
 			break
 		}
 	}
-	g.learnedAddrs[peer] = netaddr.NewEndpointAddr(id).WithIP(ap)
+	if len(addrs) > discoveryAddrCap {
+		addrs = addrs[:discoveryAddrCap]
+	}
+	g.learnedAddrs[peer] = netaddr.NewEndpointAddr(id).WithAddrs(addrs...)
 }
 
 // joinWaiter returns a channel closed on the next neighbor-set change. Callers
