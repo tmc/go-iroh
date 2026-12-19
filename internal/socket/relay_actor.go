@@ -3,6 +3,7 @@ package socket
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"errors"
 	mrand "math/rand/v2"
 	"net/url"
@@ -174,6 +175,9 @@ type RelayActorConfig struct {
 	// MinProtocolVersion is the minimum relay protocol version required when
 	// connecting to relays. Zero defaults to [relayproto.ProtocolOldest].
 	MinProtocolVersion relayproto.ProtocolVersion
+	// TLSConfig customizes TLS for HTTPS/WebSocket relay connections (for
+	// example, to enforce a KeyExchangePolicy). Nil uses the default TLS config.
+	TLSConfig *tls.Config
 	// dialer overrides the relay dial function. nil uses [defaultRelayDialer].
 	dialer relayDialer
 }
@@ -686,6 +690,7 @@ func (r *activeRelay) dial() (relayClient, bool, error) {
 			AuthToken:          r.parent.authTokenFor(r.url),
 			Proxy:              r.parent.cfg.Proxy,
 			MinProtocolVersion: r.parent.cfg.MinProtocolVersion,
+			TLSConfig:          r.parent.cfg.TLSConfig,
 		})
 		done <- result{c: c, err: err}
 	}()

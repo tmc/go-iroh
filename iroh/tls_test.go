@@ -99,8 +99,8 @@ func TestTLSConfigsMatchIrohRawKeyContract(t *testing.T) {
 	if clientTLS.SessionTicketsDisabled {
 		t.Error("client disabled session tickets with cache")
 	}
-	if clientTLS.ClientSessionCache != cache {
-		t.Error("client did not use the provided session cache")
+	if pc, ok := clientTLS.ClientSessionCache.(policySessionCache); !ok || pc.base != cache {
+		t.Error("client did not wrap the provided session cache with policy isolation")
 	}
 	if maxTLSTickets != 8*32 {
 		t.Errorf("maxTLSTickets = %d, want %d", maxTLSTickets, 8*32)
@@ -157,8 +157,8 @@ func TestKeyExchangePolicyCurves(t *testing.T) {
 	}{
 		{name: "default", policy: KeyExchangeDefault},
 		{name: "classical", policy: KeyExchangeClassical, want: []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521}},
-		{name: "prefer pq", policy: KeyExchangePreferPQ, want: []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256, tls.CurveP384}},
-		{name: "pq only", policy: KeyExchangePQOnly, want: []tls.CurveID{tls.X25519MLKEM768}},
+		{name: "prefer pq", policy: KeyExchangePreferPQ, want: []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, tls.X25519, tls.CurveP256, tls.CurveP384}},
+		{name: "pq only", policy: KeyExchangePQOnly, want: []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

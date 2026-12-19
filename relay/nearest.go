@@ -171,9 +171,14 @@ func HTTPConnectProber(tlsConfig *tls.Config) Prober {
 		}
 		defer raw.Close()
 
-		cfg := tlsConfig
-		if cfg == nil {
+		var cfg *tls.Config
+		if tlsConfig == nil {
 			cfg = &tls.Config{ServerName: host}
+		} else {
+			cfg = tlsConfig.Clone()
+			if cfg.ServerName == "" {
+				cfg.ServerName = host
+			}
 		}
 		tconn := tls.Client(raw, cfg)
 		if err := tconn.HandshakeContext(ctx); err != nil {

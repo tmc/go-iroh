@@ -2,6 +2,7 @@ package iroh
 
 import (
 	"context"
+	stdtls "crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -696,11 +697,19 @@ func Bind(ctx context.Context, opts ...Option) (*Endpoint, error) {
 	var relayActor *socket.RelayActor
 	relayMap := c.relayMode.Map()
 	if !relayMap.IsEmpty() {
+		var relayTLS *stdtls.Config
+		if curves := c.keyExchange.CurvePreferences(); len(curves) > 0 {
+			relayTLS = &stdtls.Config{
+				MinVersion:       stdtls.VersionTLS13,
+				CurvePreferences: curves,
+			}
+		}
 		relayActor = socket.NewRelayActor(socket.RelayActorConfig{
 			SecretKey:          c.secretKey,
 			Map:                relayMap,
 			Proxy:              c.proxy,
 			MinProtocolVersion: c.minRelayProtocolVersion,
+			TLSConfig:          relayTLS,
 		})
 	}
 
@@ -1613,7 +1622,7 @@ func (e *Endpoint) connectEarly(ctx context.Context, addr netaddr.EndpointAddr, 
 		return nil, ErrNoAddress
 	}
 
-	clientTLS, err := clientTLSConfigWithCurves(e.secretKey, addr.ID, []string{alpn}, e.sessionCache, e.keyExchange.curves())
+	clientTLS, err := clientTLSConfigWithPolicy(e.secretKey, addr.ID, []string{alpn}, e.sessionCache, e.keyExchange)
 	if err != nil {
 		return nil, err
 	}
