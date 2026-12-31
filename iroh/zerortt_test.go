@@ -84,9 +84,7 @@ func TestEndpoint0RTTResumption(t *testing.T) {
 	}
 	conn1.CloseWithError(0, "")
 
-	// Second connection: should resume via 0-RTT. Connect returns the early
-	// connection before the handshake completes, so we send 0-RTT data
-	// immediately, then wait for the handshake to confirm the server accepted it.
+	// Connect waits for the handshake even when the server accepts 0-RTT.
 	conn2, err := client.Connect(ctx, addr, alpn)
 	if err != nil {
 		t.Fatalf("second connect: %v", err)
@@ -120,6 +118,38 @@ func TestEndpoint0RTTResumption(t *testing.T) {
 	if !conn2.RemoteID().Equal(server.ID()) {
 		t.Errorf("resumed connection remote id = %s, want %s", conn2.RemoteID(), server.ID())
 	}
+}
+
+func TestConnectAfterServerRestart(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	const alpn = "iroh-restart/0"
+	client, err := Bind(ctx, WithBindAddr(netip.AddrPortFrom(netip.IPv6Loopback(), 0)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Shutdown(ctx)
+
+	// The new server has the same identity but cannot resume the old ticket.
+	srvKey, _ := key.GenerateSecretKey()
+	first := startEchoServer(t, ctx, srvKey, alpn, false)
+	primeTicket(t, ctx, client, first.Addr(), first.ID(), alpn)
+	if err := first.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	server := startEchoServer(t, ctx, srvKey, alpn, false)
+	defer server.Shutdown(ctx)
+	conn, err := client.Connect(ctx, server.Addr(), alpn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseWithError(0, "")
+	select {
+	case <-conn.HandshakeComplete():
+	default:
+		t.Error("Connect returned before the handshake completed")
+	}
+	echo(t, ctx, conn, "after restart")
 }
 
 // echo opens a bidi stream on conn, writes msg, and checks the echoed reply.

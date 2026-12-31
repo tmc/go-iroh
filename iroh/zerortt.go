@@ -53,16 +53,15 @@ func (c *Connecting) Connection(ctx context.Context) (*Conn, error) {
 	if c == nil || c.qc == nil {
 		return nil, errors.New("iroh: nil connecting")
 	}
-	conn, err := newConn(c.qc, c.remoteID, c.alpn, SideClient, c.ep.connStableID(c.qc))
+	// DialEarly can return before the handshake completes. NextConnection
+	// also makes streams usable again if the server rejected 0-RTT.
+	qc, err := c.qc.NextConnection(ctx)
 	if err != nil {
+		c.qc.CloseWithError(0, "handshake failed")
 		return nil, err
 	}
-	conn.pathState, conn.pathConn = c.ep.registerConn(c.remoteID, c.qc, c.addr)
-	if err := c.ep.afterHandshake(ctx, conn); err != nil {
-		conn.CloseWithError(0, "rejected by hook")
-		return nil, err
-	}
-	return conn, nil
+	c.qc = qc
+	return c.finishVerified(ctx)
 }
 
 // Into0RTT attempts to convert the dial into a 0-RTT-capable [Conn].
